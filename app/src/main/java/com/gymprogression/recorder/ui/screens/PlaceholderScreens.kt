@@ -23,12 +23,6 @@ fun HomeScreen() = Placeholder(
 )
 
 @Composable
-fun LogWorkoutScreen() = Placeholder(
-    title = "Log a workout",
-    body = "Pick a muscle group (Chest, Back, Legs, Other), choose an exercise, then enter each set's weight and reps.",
-)
-
-@Composable
 fun ProgressScreen() = Placeholder(
     title = "Progress",
     body = "Charts of total volume and estimated max for each exercise, plus overall strength across chest, back and legs. Filter by week, month, year or all time.",
@@ -67,5 +61,5 @@ private fun Placeholder(title: String, body: String) {
 @Preview(showBackground = true)
 @Composable
 private fun PlaceholderPreview() {
-    GymProgressionTheme { LogWorkoutScreen() }
+    GymProgressionTheme { ProgressScreen() }
 }

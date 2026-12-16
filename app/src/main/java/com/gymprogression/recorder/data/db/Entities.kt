@@ -1,0 +1,86 @@
+package com.gymprogression.recorder.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+import com.gymprogression.recorder.data.model.MuscleGroup
+
+/** An exercise such as "Bench Press". Built-in exercises are seeded on first launch. */
+@Entity(
+    tableName = "exercises",
+    indices = [Index(value = ["name"], unique = true)],
+)
+data class ExerciseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(name = "muscle_group") val muscleGroup: MuscleGroup,
+    @ColumnInfo(name = "is_custom") val isCustom: Boolean = false,
+)
+
+/** One exercise performed on one day. Its sets live in [SetEntryEntity]. */
+@Entity(
+    tableName = "workout_logs",
+    foreignKeys = [
+        ForeignKey(
+            entity = ExerciseEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["exercise_id"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+    ],
+    indices = [Index("exercise_id"), Index("epoch_day")],
+)
+data class WorkoutLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "exercise_id") val exerciseId: Long,
+    /** The date, as days since 1970-01-01 (java.time.LocalDate.toEpochDay()). */
+    @ColumnInfo(name = "epoch_day") val epochDay: Long,
+    val notes: String = "",
+    @ColumnInfo(name = "created_at") val createdAtMillis: Long,
+)
+
+/** One set within a workout log. Each set has its own weight and reps. */
+@Entity(
+    tableName = "set_entries",
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutLogEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["log_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("log_id")],
+)
+data class SetEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "log_id") val logId: Long,
+    @ColumnInfo(name = "set_number") val setNumber: Int,
+    /** Always stored in kilograms; converted for display using the user's unit setting. */
+    @ColumnInfo(name = "weight_kg") val weightKg: Double,
+    val reps: Int,
+)
+
+/** A dated body weight entry, used for the weight gain/loss chart. */
+@Entity(
+    tableName = "body_weights",
+    indices = [Index(value = ["epoch_day"], unique = true)],
+)
+data class BodyWeightEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "epoch_day") val epochDay: Long,
+    @ColumnInfo(name = "weight_kg") val weightKg: Double,
+)
+
+/** A workout log together with its exercise and sets, for history and charts. */
+data class WorkoutLogWithDetails(
+    @Embedded val log: WorkoutLogEntity,
+    @Relation(parentColumn = "exercise_id", entityColumn = "id")
+    val exercise: ExerciseEntity,
+    @Relation(parentColumn = "id", entityColumn = "log_id")
+    val sets: List<SetEntryEntity>,
+)
