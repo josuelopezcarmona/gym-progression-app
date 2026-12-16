@@ -31,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -75,12 +78,18 @@ class AddExerciseViewModel(
     private val repository: ExerciseRepository,
 ) : ViewModel() {
 
-    private val query = MutableStateFlow("")
+    /**
+     * The search text. Kept in Compose state and read directly by the text field, so typing is never
+     * delayed by the search. Routing it through the async results flow made the cursor lag (issue #5).
+     */
+    var query by mutableStateOf("")
+        private set
+
     private val group = MutableStateFlow(initialGroup)
     private val all = MutableStateFlow<List<CatalogExercise>?>(null)
 
     val state: StateFlow<AddExerciseUiState> = combine(
-        query, group, all, repository.observeNames(),
+        snapshotFlow { query }, group, all, repository.observeNames(),
     ) { q, g, exercises, names ->
         if (exercises == null) {
             AddExerciseUiState(loading = true, query = q, group = g)
@@ -107,7 +116,7 @@ class AddExerciseViewModel(
     }
 
     fun setQuery(text: String) {
-        query.value = text
+        query = text
     }
 
     fun setGroup(value: MuscleGroup?) {
@@ -147,12 +156,12 @@ fun AddExerciseScreen(initialGroup: MuscleGroup?, showMessage: (String) -> Unit)
             .imePadding(),
     ) {
         OutlinedTextField(
-            value = state.query,
+            value = viewModel.query,
             onValueChange = viewModel::setQuery,
             placeholder = { Text("Search exercises") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
-                if (state.query.isNotEmpty()) {
+                if (viewModel.query.isNotEmpty()) {
                     IconButton(onClick = { viewModel.setQuery("") }) {
                         Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                     }
