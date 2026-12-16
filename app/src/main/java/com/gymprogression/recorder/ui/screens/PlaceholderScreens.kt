@@ -17,12 +17,6 @@ import com.gymprogression.recorder.ui.theme.GymProgressionTheme
 // Placeholder screens for Milestone 1. Each one is replaced by its real screen in a later milestone.
 
 @Composable
-fun HomeScreen() = Placeholder(
-    title = "Welcome",
-    body = "Your recent sessions and quick stats will show up here.",
-)
-
-@Composable
 fun ProgressScreen() = Placeholder(
     title = "Progress",
     body = "Charts of total volume and estimated max for each exercise, plus overall strength across chest, back and legs. Filter by week, month, year or all time.",
