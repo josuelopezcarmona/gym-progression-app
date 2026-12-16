@@ -41,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,13 +57,17 @@ import com.gymprogression.recorder.GymApp
 import com.gymprogression.recorder.data.WorkoutRepository
 import com.gymprogression.recorder.data.liftedSets
 import com.gymprogression.recorder.data.model.LiftedSet
+import com.gymprogression.recorder.data.model.Muscle
 import com.gymprogression.recorder.data.model.MuscleGroup
+import com.gymprogression.recorder.data.model.SessionCompare
+import com.gymprogression.recorder.data.model.SessionDelta
 import com.gymprogression.recorder.data.model.SetInput
 import com.gymprogression.recorder.data.model.StrengthMath
 import com.gymprogression.recorder.data.settings.SettingsRepository
 import com.gymprogression.recorder.data.settings.WeightUnit
+import com.gymprogression.recorder.ui.components.BodyFigure
+import com.gymprogression.recorder.ui.components.PlateStack
 import com.gymprogression.recorder.ui.formatDay
-import com.gymprogression.recorder.ui.formatSets
 import com.gymprogression.recorder.ui.formatShortDay
 import com.gymprogression.recorder.ui.formatVolume
 import kotlinx.coroutines.channels.Channel
@@ -77,7 +83,10 @@ import java.time.LocalDate
 /** One editable row: the text the user typed, in their chosen unit. */
 data class SetRow(val key: Int, val weight: String = "", val reps: String = "")
 
-data class LastTime(val date: LocalDate, val sets: List<LiftedSet>)
+data class Session(val date: LocalDate, val sets: List<LiftedSet>)
+
+/** The last session of this exercise and how it compares to the one before it. */
+data class PreviousPerformance(val latest: Session, val delta: SessionDelta?)
 
 data class LogSetsUiState(
     val loading: Boolean = true,
@@ -87,7 +96,9 @@ data class LogSetsUiState(
     val rows: List<SetRow> = listOf(SetRow(key = 0)),
     val notes: String = "",
     val unit: WeightUnit = WeightUnit.KG,
-    val lastTime: LastTime? = null,
+    val primaryMuscles: List<Muscle> = emptyList(),
+    val secondaryMuscles: List<Muscle> = emptyList(),
+    val previous: PreviousPerformance? = null,
     val isEdit: Boolean = false,
     val showErrors: Boolean = false,
     val error: String? = null,
@@ -128,7 +139,7 @@ class LogSetsViewModel(
             val unit = settings.weightUnit.first()
             val exercise = workouts.getExercise(exerciseId)
             val existing = if (logId > 0) workouts.getLog(logId) else null
-            val last = workouts.latestFor(exerciseId, excludeLogId = logId)
+            val recent = workouts.recentFor(exerciseId, excludeLogId = logId, limit = 2)
 
             val rows = existing?.liftedSets()?.map { set ->
                 SetRow(
@@ -147,7 +158,16 @@ class LogSetsViewModel(
                     rows = rows,
                     notes = existing?.log?.notes.orEmpty(),
                     unit = unit,
-                    lastTime = last?.let { log -> LastTime(LocalDate.ofEpochDay(log.log.epochDay), log.liftedSets()) },
+                    primaryMuscles = exercise?.primaryMuscles.orEmpty(),
+                    secondaryMuscles = exercise?.secondaryMuscles.orEmpty(),
+                    previous = recent.firstOrNull()?.let { latest ->
+                        PreviousPerformance(
+                            latest = Session(LocalDate.ofEpochDay(latest.log.epochDay), latest.liftedSets()),
+                            delta = recent.getOrNull(1)?.let { before ->
+                                SessionCompare.compare(latest.liftedSets(), before.liftedSets())
+                            },
+                        )
+                    },
                 )
             }
         }
@@ -178,7 +198,7 @@ class LogSetsViewModel(
 
     /** Replaces the rows with the sets from the last session for this exercise. */
     fun copyLastTime() = _state.update { s ->
-        val last = s.lastTime ?: return@update s
+        val last = s.previous?.latest ?: return@update s
         s.copy(
             rows = last.sets.map { set ->
                 SetRow(
@@ -288,12 +308,20 @@ private fun LogSetsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column {
-                Text(state.exerciseName, style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    state.muscleGroup.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(state.exerciseName, style = MaterialTheme.typography.headlineSmall)
+                    val muscles = muscleSummary(state.primaryMuscles, state.secondaryMuscles)
+                    Text(
+                        muscles.ifEmpty { state.muscleGroup.label },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                BodyFigure(
+                    primary = state.primaryMuscles,
+                    secondary = state.secondaryMuscles,
+                    figureHeight = 120.dp,
                 )
             }
         }
@@ -304,23 +332,9 @@ private fun LogSetsContent(
                 Text(formatDay(state.date))
             }
         }
-        state.lastTime?.let { last ->
+        state.previous?.let { previous ->
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Last time · ${formatShortDay(last.date)}", style = MaterialTheme.typography.labelLarge)
-                            Text(formatSets(last.sets, state.unit), style = MaterialTheme.typography.bodyMedium)
-                        }
-                        TextButton(onClick = onCopyLastTime) { Text("Copy") }
-                    }
-                }
+                PreviousPerformanceCard(previous, state.unit, onCopy = onCopyLastTime)
             }
         }
         item {
@@ -412,6 +426,72 @@ private fun LogSetsContent(
         )
     }
 }
+
+@Composable
+private fun PreviousPerformanceCard(previous: PreviousPerformance, unit: WeightUnit, onCopy: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text("Previous performance", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        formatShortDay(previous.latest.date),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                previous.delta?.let { delta ->
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 8.dp)) {
+                        DeltaText(delta.sets, if (kotlin.math.abs(delta.sets) == 1) "set" else "sets")
+                        DeltaText(delta.reps, if (kotlin.math.abs(delta.reps) == 1) "rep" else "reps")
+                        Text(
+                            "vs session before",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                previous.latest.sets.forEach { set ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlateStack(
+                            weightKg = set.weightKg,
+                            label = if (set.weightKg <= 0.0) "BW" else unit.format(set.weightKg),
+                        )
+                        Text(
+                            "for ${set.reps} ${if (set.reps == 1) "rep" else "reps"}",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = onCopy, modifier = Modifier.align(Alignment.End)) {
+                Text("Copy these sets")
+            }
+        }
+    }
+}
+
+/** "+1 set" in green, "−4 reps" in red, "±0 reps" in grey. */
+@Composable
+private fun DeltaText(value: Int, unitWord: String) {
+    val (text, color) = when {
+        value > 0 -> "+$value $unitWord" to IncreaseGreen
+        value < 0 -> "\u2212${-value} $unitWord" to MaterialTheme.colorScheme.error
+        else -> "\u00B10 $unitWord" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(text, color = color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+}
+
+private val IncreaseGreen = Color(0xFF2E7D32)
 
 private const val MILLIS_PER_DAY = 86_400_000L
 

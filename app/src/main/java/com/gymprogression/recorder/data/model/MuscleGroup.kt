@@ -8,5 +8,6 @@ enum class MuscleGroup(val label: String, val countsTowardOverallStrength: Boole
     CHEST("Chest", true),
     BACK("Back", true),
     LEGS("Legs", true),
+    ARMS("Arms", false),
     OTHER("Other", false),
 }

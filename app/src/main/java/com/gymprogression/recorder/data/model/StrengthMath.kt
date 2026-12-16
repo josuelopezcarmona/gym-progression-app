@@ -24,3 +24,15 @@ object StrengthMath {
     fun bestEpleyOneRepMaxKg(sets: List<LiftedSet>): Double =
         sets.maxOfOrNull(::epleyOneRepMaxKg) ?: 0.0
 }
+
+/** How the latest session compares to the one before it. Positive means more. */
+data class SessionDelta(val sets: Int, val reps: Int)
+
+object SessionCompare {
+    /** Difference in number of sets and in total reps between [latest] and [previous]. */
+    fun compare(latest: List<LiftedSet>, previous: List<LiftedSet>): SessionDelta =
+        SessionDelta(
+            sets = latest.size - previous.size,
+            reps = latest.sumOf { it.reps } - previous.sumOf { it.reps },
+        )
+}

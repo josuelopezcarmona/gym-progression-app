@@ -1,25 +1,18 @@
 package com.gymprogression.recorder.ui.components
 
-import com.gymprogression.recorder.data.model.MuscleGroup
+import com.gymprogression.recorder.data.model.Muscle
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BodyShapesTest {
 
     @Test
-    fun everyGroupHighlightsSomething() {
-        MuscleGroup.entries.forEach { group ->
-            val count = BodyShapes.highlighted(group, front = true).size +
-                BodyShapes.highlighted(group, front = false).size
-            assertTrue("$group highlights nothing", count > 0)
-        }
-    }
-
-    @Test
-    fun highlightedShapesExist() {
-        MuscleGroup.entries.forEach { group ->
-            assertTrue(BodyShapes.front.keys.containsAll(BodyShapes.highlighted(group, front = true)))
-            assertTrue(BodyShapes.back.keys.containsAll(BodyShapes.highlighted(group, front = false)))
+    fun everyMuscleHasAShapeOnTheFigure() {
+        val allShapes = BodyShapes.front.keys + BodyShapes.back.keys
+        Muscle.entries.forEach { muscle ->
+            val shapes = BodyShapes.shapesFor(muscle)
+            assertTrue("$muscle has no shape", shapes.isNotEmpty())
+            assertTrue("$muscle points at a missing shape", allShapes.containsAll(shapes))
         }
     }
 }

@@ -30,4 +30,11 @@ object Routes {
     const val LOG_SETS = "log_sets/{$ARG_EXERCISE_ID}?$ARG_LOG_ID={$ARG_LOG_ID}"
 
     fun logSets(exerciseId: Long, logId: Long = 0L) = "log_sets/$exerciseId?$ARG_LOG_ID=$logId"
+
+    const val ARG_GROUP = "group"
+
+    /** Pick a new exercise from the catalog, starting on a muscle group filter. */
+    const val ADD_EXERCISE = "add_exercise?$ARG_GROUP={$ARG_GROUP}"
+
+    fun addExercise(group: String) = "add_exercise?$ARG_GROUP=$group"
 }

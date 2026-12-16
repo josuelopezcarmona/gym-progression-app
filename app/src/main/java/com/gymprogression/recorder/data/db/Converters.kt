@@ -1,6 +1,7 @@
 package com.gymprogression.recorder.data.db
 
 import androidx.room.TypeConverter
+import com.gymprogression.recorder.data.model.Muscle
 import com.gymprogression.recorder.data.model.MuscleGroup
 
 class Converters {
@@ -10,4 +11,10 @@ class Converters {
     @TypeConverter
     fun stringToMuscleGroup(value: String): MuscleGroup =
         MuscleGroup.entries.firstOrNull { it.name == value } ?: MuscleGroup.OTHER
+
+    @TypeConverter
+    fun musclesToString(muscles: List<Muscle>): String = Muscle.encode(muscles)
+
+    @TypeConverter
+    fun stringToMuscles(value: String): List<Muscle> = Muscle.decode(value)
 }

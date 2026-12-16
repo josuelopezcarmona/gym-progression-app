@@ -7,9 +7,13 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import com.gymprogression.recorder.data.model.Muscle
 import com.gymprogression.recorder.data.model.MuscleGroup
 
-/** An exercise such as "Bench Press". Built-in exercises are seeded on first launch. */
+/**
+ * An exercise such as "Bench Press". Built-in exercises are seeded on first launch; users add more
+ * from the bundled catalog. [primaryMuscles] has the main focus muscle first.
+ */
 @Entity(
     tableName = "exercises",
     indices = [Index(value = ["name"], unique = true)],
@@ -19,6 +23,10 @@ data class ExerciseEntity(
     val name: String,
     @ColumnInfo(name = "muscle_group") val muscleGroup: MuscleGroup,
     @ColumnInfo(name = "is_custom") val isCustom: Boolean = false,
+    @ColumnInfo(name = "primary_muscles") val primaryMuscles: List<Muscle> = emptyList(),
+    @ColumnInfo(name = "secondary_muscles") val secondaryMuscles: List<Muscle> = emptyList(),
+    /** The catalog entry this was added from, or null for built-in exercises. */
+    @ColumnInfo(name = "catalog_id") val catalogId: String? = null,
 )
 
 /** One exercise performed on one day. Its sets live in [SetEntryEntity]. */

@@ -21,6 +21,12 @@ interface ExerciseDao {
     @Query("SELECT * FROM exercises WHERE id = :id")
     suspend fun getById(id: Long): ExerciseEntity?
 
+    @Query("SELECT catalog_id FROM exercises WHERE catalog_id IS NOT NULL")
+    fun observeCatalogIds(): Flow<List<String>>
+
+    @Query("SELECT name FROM exercises")
+    fun observeNames(): Flow<List<String>>
+
     @Query("SELECT COUNT(*) FROM exercises WHERE name = :name COLLATE NOCASE")
     suspend fun countWithName(name: String): Int
 
@@ -71,13 +77,13 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_logs WHERE id = :logId")
     suspend fun getLog(logId: Long): WorkoutLogWithDetails?
 
-    /** The most recent log for an exercise, optionally skipping the one being edited. */
+    /** The most recent logs for an exercise, newest first, optionally skipping the one being edited. */
     @Transaction
     @Query(
         "SELECT * FROM workout_logs WHERE exercise_id = :exerciseId AND id != :excludeLogId " +
-            "ORDER BY epoch_day DESC, created_at DESC LIMIT 1"
+            "ORDER BY epoch_day DESC, created_at DESC LIMIT :limit"
     )
-    suspend fun getLatestForExercise(exerciseId: Long, excludeLogId: Long): WorkoutLogWithDetails?
+    suspend fun getRecentForExercise(exerciseId: Long, excludeLogId: Long, limit: Int): List<WorkoutLogWithDetails>
 
     @Transaction
     @Query("SELECT * FROM workout_logs ORDER BY epoch_day DESC, created_at DESC")

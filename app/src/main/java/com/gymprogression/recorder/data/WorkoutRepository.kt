@@ -24,8 +24,9 @@ class WorkoutRepository(
 
     suspend fun getLog(logId: Long): WorkoutLogWithDetails? = workoutDao.getLog(logId)
 
-    suspend fun latestFor(exerciseId: Long, excludeLogId: Long = 0): WorkoutLogWithDetails? =
-        workoutDao.getLatestForExercise(exerciseId, excludeLogId)
+    /** The two most recent sessions of an exercise, newest first, skipping [excludeLogId]. */
+    suspend fun recentFor(exerciseId: Long, excludeLogId: Long = 0, limit: Int = 2): List<WorkoutLogWithDetails> =
+        workoutDao.getRecentForExercise(exerciseId, excludeLogId, limit)
 
     /**
      * Saves a workout. Pass [existingLogId] to update a saved one instead of creating a new one.

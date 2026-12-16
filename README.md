@@ -20,3 +20,7 @@ Open the folder in Android Studio, or run:
 ```
 
 Every pull request is built by GitHub Actions, and the debug APK is attached to the run as a downloadable artifact.
+
+## Credits
+
+The exercise catalog in `app/src/main/assets/exercise_catalog.json` comes from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), released into the public domain.
