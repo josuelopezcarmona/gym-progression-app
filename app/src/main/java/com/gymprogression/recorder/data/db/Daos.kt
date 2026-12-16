@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.gymprogression.recorder.data.model.MuscleGroup
 import kotlinx.coroutines.flow.Flow
 
@@ -16,6 +17,9 @@ interface ExerciseDao {
 
     @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT * FROM exercises WHERE id = :id")
+    suspend fun getById(id: Long): ExerciseEntity?
 
     @Query("SELECT COUNT(*) FROM exercises WHERE name = :name COLLATE NOCASE")
     suspend fun countWithName(name: String): Int
@@ -48,6 +52,32 @@ interface WorkoutDao {
         insertSets(sets.mapIndexed { index, set -> set.copy(logId = logId, setNumber = index + 1) })
         return logId
     }
+
+    @Update
+    suspend fun updateLog(log: WorkoutLogEntity)
+
+    @Query("DELETE FROM set_entries WHERE log_id = :logId")
+    suspend fun deleteSetsForLog(logId: Long)
+
+    /** Replaces an existing log's date, notes and sets in one transaction. */
+    @Transaction
+    suspend fun updateLogWithSets(log: WorkoutLogEntity, sets: List<SetEntryEntity>) {
+        updateLog(log)
+        deleteSetsForLog(log.id)
+        insertSets(sets.mapIndexed { index, set -> set.copy(logId = log.id, setNumber = index + 1) })
+    }
+
+    @Transaction
+    @Query("SELECT * FROM workout_logs WHERE id = :logId")
+    suspend fun getLog(logId: Long): WorkoutLogWithDetails?
+
+    /** The most recent log for an exercise, optionally skipping the one being edited. */
+    @Transaction
+    @Query(
+        "SELECT * FROM workout_logs WHERE exercise_id = :exerciseId AND id != :excludeLogId " +
+            "ORDER BY epoch_day DESC, created_at DESC LIMIT 1"
+    )
+    suspend fun getLatestForExercise(exerciseId: Long, excludeLogId: Long): WorkoutLogWithDetails?
 
     @Transaction
     @Query("SELECT * FROM workout_logs ORDER BY epoch_day DESC, created_at DESC")

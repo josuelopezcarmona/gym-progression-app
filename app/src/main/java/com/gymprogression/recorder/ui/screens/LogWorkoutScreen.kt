@@ -26,15 +26,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +52,7 @@ import com.gymprogression.recorder.data.DeleteExerciseResult
 import com.gymprogression.recorder.data.ExerciseRepository
 import com.gymprogression.recorder.data.db.ExerciseEntity
 import com.gymprogression.recorder.data.model.MuscleGroup
+import com.gymprogression.recorder.ui.components.BodyFigure
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,16 +114,13 @@ class LogWorkoutViewModel(private val repository: ExerciseRepository) : ViewMode
             _messages.send(message)
         }
     }
-
-    fun onExerciseTapped(exercise: ExerciseEntity) {
-        viewModelScope.launch {
-            _messages.send("Logging sets for ${exercise.name} arrives in the next update")
-        }
-    }
 }
 
 @Composable
-fun LogWorkoutScreen() {
+fun LogWorkoutScreen(
+    onExerciseSelected: (Long) -> Unit,
+    showMessage: (String) -> Unit,
+) {
     val app = LocalContext.current.applicationContext as GymApp
     val viewModel: LogWorkoutViewModel = viewModel(
         factory = viewModelFactory {
@@ -134,15 +129,13 @@ fun LogWorkoutScreen() {
     )
     val group by viewModel.selectedGroup.collectAsStateWithLifecycle()
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
-        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+        viewModel.messages.collect { showMessage(it) }
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showAddDialog = true },
@@ -158,10 +151,12 @@ fun LogWorkoutScreen() {
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            Text(
-                "Pick a muscle group",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+            BodyFigure(
+                selected = group,
+                figureHeight = 150.dp,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 12.dp),
             )
             MuscleGroupPicker(
                 selected = group,
@@ -171,7 +166,7 @@ fun LogWorkoutScreen() {
             HorizontalDivider()
             ExerciseList(
                 exercises = exercises,
-                onTap = viewModel::onExerciseTapped,
+                onTap = { onExerciseSelected(it.id) },
                 onDelete = viewModel::deleteExercise,
             )
         }

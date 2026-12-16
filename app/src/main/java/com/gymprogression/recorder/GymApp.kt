@@ -2,6 +2,7 @@ package com.gymprogression.recorder
 
 import android.app.Application
 import com.gymprogression.recorder.data.ExerciseRepository
+import com.gymprogression.recorder.data.WorkoutRepository
 import com.gymprogression.recorder.data.db.GymDatabase
 import com.gymprogression.recorder.data.settings.SettingsRepository
 import com.gymprogression.recorder.data.settings.settingsDataStore
@@ -31,6 +32,10 @@ class AppContainer(app: Application) {
 
     val exerciseRepository: ExerciseRepository by lazy {
         ExerciseRepository(database.exerciseDao())
+    }
+
+    val workoutRepository: WorkoutRepository by lazy {
+        WorkoutRepository(database.workoutDao(), database.exerciseDao())
     }
 
     val settingsRepository: SettingsRepository by lazy {

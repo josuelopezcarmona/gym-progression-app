@@ -19,7 +19,15 @@ enum class TopLevelDestination(
     BODY("body", "Body", Icons.Filled.MonitorWeight),
 }
 
-/** Screens reached from the top bar rather than the bottom bar. */
+/** Screens opened on top of a tab, with a back arrow and no bottom bar. */
 object Routes {
     const val SETTINGS = "settings"
+
+    const val ARG_EXERCISE_ID = "exerciseId"
+    const val ARG_LOG_ID = "logId"
+
+    /** Log sets for an exercise. A logId above 0 edits that saved workout instead. */
+    const val LOG_SETS = "log_sets/{$ARG_EXERCISE_ID}?$ARG_LOG_ID={$ARG_LOG_ID}"
+
+    fun logSets(exerciseId: Long, logId: Long = 0L) = "log_sets/$exerciseId?$ARG_LOG_ID=$logId"
 }

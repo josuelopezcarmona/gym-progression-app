@@ -11,23 +11,31 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.gymprogression.recorder.ui.navigation.Routes
 import com.gymprogression.recorder.ui.navigation.TopLevelDestination
 import com.gymprogression.recorder.ui.screens.BodyScreen
 import com.gymprogression.recorder.ui.screens.HomeScreen
+import com.gymprogression.recorder.ui.screens.LogSetsScreen
 import com.gymprogression.recorder.ui.screens.LogWorkoutScreen
 import com.gymprogression.recorder.ui.screens.ProgressScreen
 import com.gymprogression.recorder.ui.screens.SettingsScreen
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,21 +46,38 @@ fun GymProgressionApp() {
     val currentTab = TopLevelDestination.entries.firstOrNull { tab ->
         currentDestination?.hierarchy?.any { it.route == tab.route } == true
     }
-    val onSettings = currentDestination?.route == Routes.SETTINGS
+    val route = currentDestination?.route
+    val editing = (backStackEntry?.arguments?.getLong(Routes.ARG_LOG_ID) ?: 0L) > 0L
+    val detailTitle = when (route) {
+        Routes.SETTINGS -> "Settings"
+        Routes.LOG_SETS -> if (editing) "Edit workout" else "Log sets"
+        else -> null
+    }
+    val onDetail = detailTitle != null
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val showMessage: (String) -> Unit = { message ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(if (onSettings) "Settings" else currentTab?.label ?: "") },
+                title = { Text(detailTitle ?: currentTab?.label ?: "") },
                 navigationIcon = {
-                    if (onSettings) {
+                    if (onDetail) {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     }
                 },
                 actions = {
-                    if (!onSettings) {
+                    if (!onDetail) {
                         IconButton(onClick = { navController.navigate(Routes.SETTINGS) }) {
                             Icon(Icons.Filled.Settings, contentDescription = "Settings")
                         }
@@ -61,7 +86,7 @@ fun GymProgressionApp() {
             )
         },
         bottomBar = {
-            if (!onSettings) {
+            if (!onDetail) {
                 NavigationBar {
                     TopLevelDestination.entries.forEach { tab ->
                         NavigationBarItem(
@@ -88,11 +113,52 @@ fun GymProgressionApp() {
             startDestination = TopLevelDestination.HOME.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(TopLevelDestination.HOME.route) { HomeScreen() }
-            composable(TopLevelDestination.LOG.route) { LogWorkoutScreen() }
+            composable(TopLevelDestination.HOME.route) {
+                HomeScreen(
+                    onEditWorkout = { exerciseId, logId ->
+                        navController.navigate(Routes.logSets(exerciseId, logId))
+                    },
+                    onStartLogging = {
+                        navController.navigate(TopLevelDestination.LOG.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    showMessage = showMessage,
+                )
+            }
+            composable(TopLevelDestination.LOG.route) {
+                LogWorkoutScreen(
+                    onExerciseSelected = { exerciseId ->
+                        navController.navigate(Routes.logSets(exerciseId))
+                    },
+                    showMessage = showMessage,
+                )
+            }
             composable(TopLevelDestination.PROGRESS.route) { ProgressScreen() }
             composable(TopLevelDestination.BODY.route) { BodyScreen() }
             composable(Routes.SETTINGS) { SettingsScreen() }
+            composable(
+                route = Routes.LOG_SETS,
+                arguments = listOf(
+                    navArgument(Routes.ARG_EXERCISE_ID) { type = NavType.LongType },
+                    navArgument(Routes.ARG_LOG_ID) {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    },
+                ),
+            ) { entry ->
+                val args = entry.arguments
+                LogSetsScreen(
+                    exerciseId = args?.getLong(Routes.ARG_EXERCISE_ID) ?: 0L,
+                    logId = args?.getLong(Routes.ARG_LOG_ID) ?: 0L,
+                    onDone = { message ->
+                        showMessage(message)
+                        navController.popBackStack()
+                    },
+                )
+            }
         }
     }
 }
