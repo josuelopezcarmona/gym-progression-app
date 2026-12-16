@@ -115,7 +115,7 @@ class AddExerciseViewModel(
         viewModelScope.launch { all.value = catalog.all() }
     }
 
-    fun setQuery(text: String) {
+    fun onQueryChange(text: String) {
         query = text
     }
 
@@ -157,12 +157,12 @@ fun AddExerciseScreen(initialGroup: MuscleGroup?, showMessage: (String) -> Unit)
     ) {
         OutlinedTextField(
             value = viewModel.query,
-            onValueChange = viewModel::setQuery,
+            onValueChange = viewModel::onQueryChange,
             placeholder = { Text("Search exercises") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (viewModel.query.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.setQuery("") }) {
+                    IconButton(onClick = { viewModel.onQueryChange("") }) {
                         Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                     }
                 }
