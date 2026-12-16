@@ -1,0 +1,75 @@
+package com.gymprogression.recorder.data.db
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import com.gymprogression.recorder.data.model.MuscleGroup
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ExerciseDao {
+    @Query("SELECT * FROM exercises WHERE muscle_group = :group ORDER BY name COLLATE NOCASE")
+    fun observeByGroup(group: MuscleGroup): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT COUNT(*) FROM exercises WHERE name = :name COLLATE NOCASE")
+    suspend fun countWithName(name: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(exercise: ExerciseEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(exercises: List<ExerciseEntity>)
+
+    @Query("SELECT COUNT(*) FROM workout_logs WHERE exercise_id = :exerciseId")
+    suspend fun countLogsFor(exerciseId: Long): Int
+
+    @Delete
+    suspend fun delete(exercise: ExerciseEntity)
+}
+
+@Dao
+interface WorkoutDao {
+    @Insert
+    suspend fun insertLog(log: WorkoutLogEntity): Long
+
+    @Insert
+    suspend fun insertSets(sets: List<SetEntryEntity>)
+
+    /** Saves a log and all its sets in one transaction, numbering the sets from 1. */
+    @Transaction
+    suspend fun insertLogWithSets(log: WorkoutLogEntity, sets: List<SetEntryEntity>): Long {
+        val logId = insertLog(log)
+        insertSets(sets.mapIndexed { index, set -> set.copy(logId = logId, setNumber = index + 1) })
+        return logId
+    }
+
+    @Transaction
+    @Query("SELECT * FROM workout_logs ORDER BY epoch_day DESC, created_at DESC")
+    fun observeHistory(): Flow<List<WorkoutLogWithDetails>>
+
+    @Transaction
+    @Query("SELECT * FROM workout_logs WHERE exercise_id = :exerciseId ORDER BY epoch_day ASC")
+    fun observeForExercise(exerciseId: Long): Flow<List<WorkoutLogWithDetails>>
+
+    @Query("DELETE FROM workout_logs WHERE id = :logId")
+    suspend fun deleteLog(logId: Long)
+}
+
+@Dao
+interface BodyWeightDao {
+    @Query("SELECT * FROM body_weights ORDER BY epoch_day ASC")
+    fun observeAll(): Flow<List<BodyWeightEntity>>
+
+    /** One entry per day: logging again on the same day replaces that day's value. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: BodyWeightEntity)
+
+    @Delete
+    suspend fun delete(entry: BodyWeightEntity)
+}
