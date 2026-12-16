@@ -1,10 +1,10 @@
 package com.gymprogression.recorder.ui.screens
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -21,24 +20,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,12 +39,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.gymprogression.recorder.GymApp
-import com.gymprogression.recorder.data.AddExerciseResult
 import com.gymprogression.recorder.data.DeleteExerciseResult
 import com.gymprogression.recorder.data.ExerciseRepository
 import com.gymprogression.recorder.data.db.ExerciseEntity
+import com.gymprogression.recorder.data.model.Muscle
 import com.gymprogression.recorder.data.model.MuscleGroup
-import com.gymprogression.recorder.ui.components.BodyFigure
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,43 +73,35 @@ class LogWorkoutViewModel(private val repository: ExerciseRepository) : ViewMode
         _selectedGroup.value = group
     }
 
-    /** Returns true when the dialog can close. */
-    fun addExercise(name: String, group: MuscleGroup, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            when (repository.addCustom(name, group)) {
-                AddExerciseResult.Added -> {
-                    _selectedGroup.value = group
-                    _messages.send("Added ${name.trim()} to ${group.label}")
-                    onDone(true)
-                }
-                AddExerciseResult.Blank -> {
-                    _messages.send("Type a name for the exercise")
-                    onDone(false)
-                }
-                AddExerciseResult.Duplicate -> {
-                    _messages.send("An exercise with that name already exists")
-                    onDone(false)
-                }
-            }
-        }
-    }
-
     fun deleteExercise(exercise: ExerciseEntity) {
         viewModelScope.launch {
             val message = when (val result = repository.delete(exercise)) {
-                DeleteExerciseResult.Deleted -> "Deleted ${exercise.name}"
-                DeleteExerciseResult.BuiltIn -> "Built-in exercises can't be deleted"
+                DeleteExerciseResult.Deleted -> "Removed ${exercise.name} from your list"
+                DeleteExerciseResult.BuiltIn -> "Built-in exercises can't be removed"
                 is DeleteExerciseResult.HasLogs ->
-                    "${exercise.name} has ${result.count} logged workouts, so it can't be deleted"
+                    "${exercise.name} has ${result.count} logged workouts, so it can't be removed"
             }
             _messages.send(message)
         }
     }
 }
 
+/** "Chest · also Shoulders, Triceps" */
+fun muscleSummary(primary: List<Muscle>, secondary: List<Muscle>): String {
+    val main = primary.joinToString { it.label }
+    val also = secondary.joinToString { it.label }
+    return when {
+        main.isEmpty() && also.isEmpty() -> ""
+        also.isEmpty() -> main
+        main.isEmpty() -> "Also $also"
+        else -> "$main · also $also"
+    }
+}
+
 @Composable
 fun LogWorkoutScreen(
     onExerciseSelected: (Long) -> Unit,
+    onAddExercise: (MuscleGroup) -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as GymApp
@@ -129,7 +112,6 @@ fun LogWorkoutScreen(
     )
     val group by viewModel.selectedGroup.collectAsStateWithLifecycle()
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
-    var showAddDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { showMessage(it) }
@@ -138,25 +120,23 @@ fun LogWorkoutScreen(
     Scaffold(
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { showAddDialog = true },
+                onClick = { onAddExercise(group) },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add exercise") },
             )
         },
         // The app-level Scaffold already handles system bar insets.
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            BodyFigure(
-                selected = group,
-                figureHeight = 150.dp,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 12.dp),
+            Text(
+                "Pick a muscle group",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
             )
             MuscleGroupPicker(
                 selected = group,
@@ -171,21 +151,11 @@ fun LogWorkoutScreen(
             )
         }
     }
-
-    if (showAddDialog) {
-        AddExerciseDialog(
-            initialGroup = group,
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, chosenGroup ->
-                viewModel.addExercise(name, chosenGroup) { close -> if (close) showAddDialog = false }
-            },
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MuscleGroupPicker(
+fun MuscleGroupPicker(
     selected: MuscleGroup,
     onSelected: (MuscleGroup) -> Unit,
     modifier: Modifier = Modifier,
@@ -198,7 +168,7 @@ private fun MuscleGroupPicker(
                 shape = SegmentedButtonDefaults.itemShape(index, MuscleGroup.entries.size),
                 icon = {},
             ) {
-                Text(option.label, maxLines = 1)
+                Text(option.label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -214,7 +184,7 @@ private fun ExerciseList(
         exercises == null -> Unit
         exercises.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                "No exercises here yet. Tap Add exercise to create one.",
+                "No exercises here yet. Tap Add exercise to pick one from the exercise list.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp),
             )
@@ -224,17 +194,18 @@ private fun ExerciseList(
             contentPadding = PaddingValues(bottom = 88.dp),
         ) {
             items(exercises, key = { it.id }) { exercise ->
+                val muscles = muscleSummary(exercise.primaryMuscles, exercise.secondaryMuscles)
                 ListItem(
                     headlineContent = { Text(exercise.name) },
-                    supportingContent = if (exercise.isCustom) {
-                        { Text("Custom") }
+                    supportingContent = if (muscles.isNotEmpty()) {
+                        { Text(muscles) }
                     } else {
                         null
                     },
                     trailingContent = if (exercise.isCustom) {
                         {
                             IconButton(onClick = { onDelete(exercise) }) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Delete ${exercise.name}")
+                                Icon(Icons.Outlined.Delete, contentDescription = "Remove ${exercise.name}")
                             }
                         }
                     } else {
@@ -245,39 +216,4 @@ private fun ExerciseList(
             }
         }
     }
-}
-
-@Composable
-private fun AddExerciseDialog(
-    initialGroup: MuscleGroup,
-    onDismiss: () -> Unit,
-    onConfirm: (String, MuscleGroup) -> Unit,
-) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var group by rememberSaveable { mutableStateOf(initialGroup) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add exercise") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Exercise name") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text("Muscle group", style = MaterialTheme.typography.labelLarge)
-                MuscleGroupPicker(selected = group, onSelected = { group = it })
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(name, group) }) { Text("Add") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }

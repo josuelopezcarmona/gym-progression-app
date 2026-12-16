@@ -29,6 +29,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.gymprogression.recorder.ui.navigation.Routes
 import com.gymprogression.recorder.ui.navigation.TopLevelDestination
+import com.gymprogression.recorder.data.model.MuscleGroup
+import com.gymprogression.recorder.ui.screens.AddExerciseScreen
 import com.gymprogression.recorder.ui.screens.BodyScreen
 import com.gymprogression.recorder.ui.screens.HomeScreen
 import com.gymprogression.recorder.ui.screens.LogSetsScreen
@@ -50,6 +52,7 @@ fun GymProgressionApp() {
     val editing = (backStackEntry?.arguments?.getLong(Routes.ARG_LOG_ID) ?: 0L) > 0L
     val detailTitle = when (route) {
         Routes.SETTINGS -> "Settings"
+        Routes.ADD_EXERCISE -> "Add exercise"
         Routes.LOG_SETS -> if (editing) "Edit workout" else "Log sets"
         else -> null
     }
@@ -133,12 +136,29 @@ fun GymProgressionApp() {
                     onExerciseSelected = { exerciseId ->
                         navController.navigate(Routes.logSets(exerciseId))
                     },
+                    onAddExercise = { group -> navController.navigate(Routes.addExercise(group.name)) },
                     showMessage = showMessage,
                 )
             }
             composable(TopLevelDestination.PROGRESS.route) { ProgressScreen() }
             composable(TopLevelDestination.BODY.route) { BodyScreen() }
             composable(Routes.SETTINGS) { SettingsScreen() }
+            composable(
+                route = Routes.ADD_EXERCISE,
+                arguments = listOf(
+                    navArgument(Routes.ARG_GROUP) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val groupName = entry.arguments?.getString(Routes.ARG_GROUP)
+                AddExerciseScreen(
+                    initialGroup = MuscleGroup.entries.firstOrNull { it.name == groupName },
+                    showMessage = showMessage,
+                )
+            }
             composable(
                 route = Routes.LOG_SETS,
                 arguments = listOf(

@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -23,38 +24,50 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.gymprogression.recorder.data.model.MuscleGroup
+import com.gymprogression.recorder.data.model.Muscle
 
 /**
- * A simple front and back body figure that highlights the muscles of the selected [MuscleGroup].
- * Shapes are drawn on a 100 x 200 grid and scaled to fit.
+ * A simple front and back body figure. [primary] muscles are filled in the accent colour and
+ * [secondary] muscles in a lighter tint. Shapes are drawn on a 100 x 200 grid and scaled to fit.
  */
 @Composable
 fun BodyFigure(
-    selected: MuscleGroup,
+    primary: List<Muscle>,
+    secondary: List<Muscle>,
     modifier: Modifier = Modifier,
     figureHeight: Dp = 180.dp,
 ) {
+    val description = buildString {
+        append("Body figure")
+        if (primary.isNotEmpty()) append(". Main muscles: ${primary.joinToString { it.label }}")
+        if (secondary.isNotEmpty()) append(". Also works: ${secondary.joinToString { it.label }}")
+    }
+    val primaryKeys = BodyShapes.shapesFor(primary)
+    val secondaryKeys = BodyShapes.shapesFor(secondary) - primaryKeys
     Row(
-        modifier = modifier.semantics {
-            contentDescription = "Body figure highlighting ${selected.label.lowercase()} muscles"
-        },
+        modifier = modifier.semantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        FigureView(FigureSide.FRONT, selected, figureHeight, "Front")
-        FigureView(FigureSide.BACK, selected, figureHeight, "Back")
+        FigureView(FigureSide.FRONT, primaryKeys, secondaryKeys, figureHeight, "Front")
+        FigureView(FigureSide.BACK, primaryKeys, secondaryKeys, figureHeight, "Back")
     }
 }
 
 private enum class FigureSide { FRONT, BACK }
 
 @Composable
-private fun FigureView(side: FigureSide, selected: MuscleGroup, figureHeight: Dp, label: String) {
+private fun FigureView(
+    side: FigureSide,
+    primaryKeys: Set<String>,
+    secondaryKeys: Set<String>,
+    figureHeight: Dp,
+    label: String,
+) {
     val body = MaterialTheme.colorScheme.surfaceVariant
     val muscle = MaterialTheme.colorScheme.outlineVariant
-    val highlight = MaterialTheme.colorScheme.secondary
+    val strong = MaterialTheme.colorScheme.secondary
+    val light = strong.copy(alpha = 0.4f).compositeOver(body)
     val muscles = if (side == FigureSide.FRONT) FrontMuscles else BackMuscles
-    val active = BodyShapes.highlighted(selected, side == FigureSide.FRONT)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.width(figureHeight / 2).height(figureHeight)) {
@@ -65,7 +78,11 @@ private fun FigureView(side: FigureSide, selected: MuscleGroup, figureHeight: Dp
                 scale(s, s, pivot = Offset.Zero) {
                     Silhouette.forEach { drawPath(it, body) }
                     muscles.forEach { (key, paths) ->
-                        val color: Color = if (key in active) highlight else muscle
+                        val color: Color = when (key) {
+                            in primaryKeys -> strong
+                            in secondaryKeys -> light
+                            else -> muscle
+                        }
                         paths.forEach { path ->
                             drawPath(path, color)
                             drawPath(path, body, style = Stroke(width = 0.8f, join = StrokeJoin.Round))
@@ -166,11 +183,22 @@ internal object BodyShapes {
         ),
     )
 
-    /** Which muscle shapes light up for each group, on the front and back views. */
-    fun highlighted(group: MuscleGroup, front: Boolean): Set<String> = when (group) {
-        MuscleGroup.CHEST -> if (front) setOf("CHEST") else setOf()
-        MuscleGroup.BACK -> if (front) setOf() else setOf("TRAPS", "LATS", "LOWERBACK")
-        MuscleGroup.LEGS -> if (front) setOf("QUAD", "CALF") else setOf("GLUTE", "HAM", "CALF")
-        MuscleGroup.OTHER -> if (front) setOf("SHOULDER", "BICEP", "FOREARM", "ABS") else setOf("SHOULDER", "TRICEP", "FOREARM")
+    /** The figure shapes that show a muscle. Some muscles share a shape (e.g. middle back uses lats). */
+    fun shapesFor(muscle: Muscle): Set<String> = when (muscle) {
+        Muscle.CHEST -> setOf("CHEST")
+        Muscle.LATS, Muscle.MIDDLE_BACK -> setOf("LATS")
+        Muscle.LOWER_BACK -> setOf("LOWERBACK")
+        Muscle.TRAPS, Muscle.NECK -> setOf("TRAPS")
+        Muscle.QUADRICEPS, Muscle.ADDUCTORS -> setOf("QUAD")
+        Muscle.HAMSTRINGS -> setOf("HAM")
+        Muscle.GLUTES, Muscle.ABDUCTORS -> setOf("GLUTE")
+        Muscle.CALVES -> setOf("CALF")
+        Muscle.BICEPS -> setOf("BICEP")
+        Muscle.TRICEPS -> setOf("TRICEP")
+        Muscle.FOREARMS -> setOf("FOREARM")
+        Muscle.SHOULDERS -> setOf("SHOULDER")
+        Muscle.ABDOMINALS -> setOf("ABS")
     }
+
+    fun shapesFor(muscles: List<Muscle>): Set<String> = muscles.flatMap(::shapesFor).toSet()
 }

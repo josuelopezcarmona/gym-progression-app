@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
         SetEntryEntity::class,
         BodyWeightEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -35,6 +35,7 @@ abstract class GymDatabase : RoomDatabase() {
                         scope.launch { database.exerciseDao().insertAll(SeedExercises.all) }
                     }
                 })
+                .addMigrations(MIGRATION_1_2)
                 .build()
             return database
         }

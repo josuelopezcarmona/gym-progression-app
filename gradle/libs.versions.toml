@@ -11,6 +11,7 @@ datastore = "1.1.7"
 room = "2.7.1"
 ksp = "2.1.21-2.0.2"
 junit = "4.13.2"
+orgJson = "20240303"
 androidxJunit = "1.2.1"
 espressoCore = "3.6.1"
 
@@ -34,6 +35,7 @@ room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 
