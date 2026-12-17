@@ -4,7 +4,7 @@ An Android app to record lifts and body measurements and see your progress over 
 
 ## Status
 
-Milestone 1: app skeleton. Bottom navigation (Home, Log, Progress, Body), a Settings screen with a kg/lb toggle, and a CI build. The other screens are placeholders.
+Milestone 5: Progress charts. The Progress tab shows overall strength (average change in estimated one-rep max across chest, back and legs exercises), a single exercise's estimated max or volume, and body weight, over the last week, month, year or all time.
 
 ## Tech
 

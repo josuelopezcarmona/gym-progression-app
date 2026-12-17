@@ -72,6 +72,14 @@ fun GymProgressionApp() {
         }
     }
 
+    val goToTab: (TopLevelDestination) -> Unit = { tab ->
+        navController.navigate(tab.route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -165,7 +173,12 @@ fun GymProgressionApp() {
                     showMessage = showMessage,
                 )
             }
-            composable(TopLevelDestination.PROGRESS.route) { ProgressScreen() }
+            composable(TopLevelDestination.PROGRESS.route) {
+                ProgressScreen(
+                    onLogWorkout = { goToTab(TopLevelDestination.LOG) },
+                    onLogBodyWeight = { goToTab(TopLevelDestination.BODY) },
+                )
+            }
             composable(TopLevelDestination.BODY.route) {
                 BodyScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
