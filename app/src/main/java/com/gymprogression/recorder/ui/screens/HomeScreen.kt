@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
@@ -33,6 +34,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -57,10 +59,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.gymprogression.recorder.GymApp
+import com.gymprogression.recorder.data.BodyWeightRepository
 import com.gymprogression.recorder.data.WorkoutRepository
 import com.gymprogression.recorder.data.db.WorkoutLogWithDetails
 import com.gymprogression.recorder.data.liftedSets
 import com.gymprogression.recorder.data.model.BestSet
+import com.gymprogression.recorder.data.model.BodyWeightMath
+import com.gymprogression.recorder.data.model.WeighIn
 import com.gymprogression.recorder.data.model.LiftedSet
 import com.gymprogression.recorder.data.settings.Profile
 import com.gymprogression.recorder.data.settings.SettingsRepository
@@ -94,10 +99,25 @@ data class LastWorkout(val date: LocalDate, val muscles: List<String>)
 
 data class RecentExercise(val id: Long, val name: String)
 
-/** The Get started checklist. Body weight joins it once the Body tab can log weight. */
-data class GetStarted(val unitChosen: Boolean, val profileDone: Boolean, val firstWorkout: Boolean) {
-    val allDone: Boolean get() = unitChosen && profileDone && firstWorkout
+data class BodyWeightSummary(val weightText: String, val changeText: String?, val date: LocalDate)
+
+/** The Get started checklist. */
+data class GetStarted(
+    val unitChosen: Boolean,
+    val profileDone: Boolean,
+    val firstWorkout: Boolean,
+    val bodyWeight: Boolean,
+) {
+    val allDone: Boolean get() = unitChosen && profileDone && firstWorkout && bodyWeight
 }
+
+/** Settings values the Home page needs, grouped to keep the combine below readable. */
+private data class HomeSettings(
+    val unit: WeightUnit,
+    val profile: Profile,
+    val unitChosen: Boolean,
+    val dismissed: Boolean,
+)
 
 data class HomeUiState(
     val loading: Boolean = true,
@@ -105,23 +125,32 @@ data class HomeUiState(
     val recent: List<RecentExercise> = emptyList(),
     val week: WeekSummary? = null,
     val lastWorkout: LastWorkout? = null,
+    val bodyWeight: BodyWeightSummary? = null,
     val getStarted: GetStarted? = null,
     val days: List<HistoryDay> = emptyList(),
 )
 
 class HomeViewModel(
     private val workouts: WorkoutRepository,
+    bodyWeights: BodyWeightRepository,
     private val settings: SettingsRepository,
 ) : ViewModel() {
 
-    val state: StateFlow<HomeUiState> = combine(
-        workouts.observeHistory(),
+    private val homeSettings = combine(
         settings.weightUnit,
         settings.profile,
         settings.unitChosen,
         settings.checklistDismissed,
-    ) { logs, unit, profile, unitChosen, dismissed ->
-        build(logs, unit, profile, unitChosen, dismissed)
+    ) { unit, profile, unitChosen, dismissed ->
+        HomeSettings(unit, profile, unitChosen, dismissed)
+    }
+
+    val state: StateFlow<HomeUiState> = combine(
+        workouts.observeHistory(),
+        bodyWeights.observeAll(),
+        homeSettings,
+    ) { logs, weighIns, s ->
+        build(logs, weighIns, s.unit, s.profile, s.unitChosen, s.dismissed)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun delete(logId: Long) {
@@ -134,12 +163,14 @@ class HomeViewModel(
 
     private fun build(
         logs: List<WorkoutLogWithDetails>,
+        weighIns: List<WeighIn>,
         unit: WeightUnit,
         profile: Profile,
         unitChosen: Boolean,
         dismissed: Boolean,
     ): HomeUiState {
-        val checklist = GetStarted(unitChosen, profile.isComplete, logs.isNotEmpty())
+        val checklist = GetStarted(unitChosen, profile.isComplete, logs.isNotEmpty(), weighIns.isNotEmpty())
+        val latestWeight = BodyWeightMath.withChanges(weighIns).firstOrNull()
         return HomeUiState(
             loading = false,
             name = profile.name,
@@ -153,6 +184,13 @@ class HomeViewModel(
                     muscles = logs.filter { it.log.epochDay == day }
                         .map { it.exercise.primaryMuscles.firstOrNull()?.label ?: it.exercise.muscleGroup.label }
                         .distinct(),
+                )
+            },
+            bodyWeight = latestWeight?.let {
+                BodyWeightSummary(
+                    weightText = unit.format(it.weighIn.weightKg),
+                    changeText = it.changeKg?.let { change -> formatWeightChange(change, unit) },
+                    date = LocalDate.ofEpochDay(it.weighIn.epochDay),
                 )
             },
             getStarted = if (dismissed || checklist.allDone) null else checklist,
@@ -203,6 +241,7 @@ fun greeting(time: LocalTime = LocalTime.now(), name: String = ""): String {
 fun HomeScreen(
     scrollToTopSignal: Int,
     onStartWorkout: () -> Unit,
+    onLogBodyWeight: () -> Unit,
     onLogExercise: (exerciseId: Long) -> Unit,
     onEditWorkout: (exerciseId: Long, logId: Long) -> Unit,
     onOpenSettings: () -> Unit,
@@ -211,7 +250,13 @@ fun HomeScreen(
     val app = LocalContext.current.applicationContext as GymApp
     val viewModel: HomeViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { HomeViewModel(app.container.workoutRepository, app.container.settingsRepository) }
+            initializer {
+                HomeViewModel(
+                    app.container.workoutRepository,
+                    app.container.bodyWeightRepository,
+                    app.container.settingsRepository,
+                )
+            }
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -245,6 +290,18 @@ fun HomeScreen(
                 Text("Start workout", style = MaterialTheme.typography.titleMedium)
             }
         }
+        item(key = "log_weight") {
+            OutlinedButton(
+                onClick = onLogBodyWeight,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Icon(Icons.Filled.MonitorWeight, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Log body weight")
+            }
+        }
         if (state.recent.isNotEmpty()) {
             item(key = "recent") { RecentExercises(state.recent, onLogExercise) }
         }
@@ -255,11 +312,12 @@ fun HomeScreen(
                     onUnit = onOpenSettings,
                     onProfile = onOpenSettings,
                     onWorkout = onStartWorkout,
+                    onBodyWeight = onLogBodyWeight,
                     onDismiss = viewModel::dismissChecklist,
                 )
             }
         }
-        if (state.week != null || state.lastWorkout != null) {
+        if (state.week != null || state.lastWorkout != null || state.bodyWeight != null) {
             item(key = "cards") { SummaryCards(state) }
         }
         if (state.days.isEmpty() && state.getStarted == null) {
@@ -354,6 +412,7 @@ private fun GetStartedCard(
     onUnit: () -> Unit,
     onProfile: () -> Unit,
     onWorkout: () -> Unit,
+    onBodyWeight: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Card(
@@ -372,6 +431,7 @@ private fun GetStartedCard(
             ChecklistRow("Choose kg or lb", checklist.unitChosen, onUnit)
             ChecklistRow("Add your height and age", checklist.profileDone, onProfile)
             ChecklistRow("Log your first workout", checklist.firstWorkout, onWorkout)
+            ChecklistRow("Log your body weight", checklist.bodyWeight, onBodyWeight)
         }
     }
 }
@@ -411,6 +471,15 @@ private fun SummaryCards(state: HomeUiState) {
                 SummaryCard("This week") {
                     Text(week.workouts.toString(), style = MaterialTheme.typography.displaySmall)
                     Text(if (week.workouts == 1) "workout" else "workouts", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        state.bodyWeight?.let { weight ->
+            item(key = "weight") {
+                SummaryCard("Body weight") {
+                    Text(weight.weightText, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Text(weight.changeText ?: "First weigh-in", style = MaterialTheme.typography.bodyMedium)
+                    Text(formatDay(weight.date), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

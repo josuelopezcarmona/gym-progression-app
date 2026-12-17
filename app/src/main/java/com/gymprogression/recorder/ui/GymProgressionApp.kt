@@ -141,6 +141,13 @@ fun GymProgressionApp() {
                 HomeScreen(
                     scrollToTopSignal = homeScrollSignal,
                     onStartWorkout = goToLog,
+                    onLogBodyWeight = {
+                        navController.navigate(TopLevelDestination.BODY.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     onLogExercise = { exerciseId -> navController.navigate(Routes.logSets(exerciseId)) },
                     onEditWorkout = { exerciseId, logId ->
                         navController.navigate(Routes.logSets(exerciseId, logId))
@@ -159,7 +166,12 @@ fun GymProgressionApp() {
                 )
             }
             composable(TopLevelDestination.PROGRESS.route) { ProgressScreen() }
-            composable(TopLevelDestination.BODY.route) { BodyScreen() }
+            composable(TopLevelDestination.BODY.route) {
+                BodyScreen(
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    showMessage = showMessage,
+                )
+            }
             composable(Routes.SETTINGS) { SettingsScreen(showMessage = showMessage) }
             composable(
                 route = Routes.ADD_EXERCISE,
