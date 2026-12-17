@@ -25,6 +25,22 @@ enum class Muscle(val key: String, val label: String, val group: MuscleGroup) {
     ;
 
     companion object {
+        /**
+         * Supporting muscles ranked by how much they typically contribute, biggest movers first.
+         * The catalog lists supporting muscles alphabetically, so this decides which two count
+         * as "next most used" (e.g. a hack squat's glutes and hamstrings come before its calves).
+         */
+        val involvementOrder: List<Muscle> = listOf(
+            GLUTES, QUADRICEPS, HAMSTRINGS, LATS, CHEST, MIDDLE_BACK, SHOULDERS, LOWER_BACK,
+            TRICEPS, TRAPS, BICEPS, ADDUCTORS, ABDUCTORS, ABDOMINALS, CALVES, FOREARMS, NECK,
+        )
+
+        private val involvementRank = involvementOrder.withIndex().associate { (i, m) -> m to i }
+
+        /** Sorts supporting muscles from most to least involved. */
+        fun byInvolvement(muscles: List<Muscle>): List<Muscle> =
+            muscles.sortedBy { involvementRank[it] ?: Int.MAX_VALUE }
+
         private val byKey = entries.associateBy { it.key }
 
         fun fromKey(key: String): Muscle? = byKey[key.trim().lowercase()]

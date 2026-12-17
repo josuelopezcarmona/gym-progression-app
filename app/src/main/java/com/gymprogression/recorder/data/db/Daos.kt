@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ExerciseDao {
-    @Query("SELECT * FROM exercises WHERE muscle_group = :group ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM exercises WHERE muscle_group = :group AND is_hidden = 0 ORDER BY name COLLATE NOCASE")
     fun observeByGroup(group: MuscleGroup): Flow<List<ExerciseEntity>>
 
     @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
@@ -24,8 +24,15 @@ interface ExerciseDao {
     @Query("SELECT catalog_id FROM exercises WHERE catalog_id IS NOT NULL")
     fun observeCatalogIds(): Flow<List<String>>
 
-    @Query("SELECT name FROM exercises")
+    /** Names of exercises currently in the user's list (not hidden). */
+    @Query("SELECT name FROM exercises WHERE is_hidden = 0")
     fun observeNames(): Flow<List<String>>
+
+    @Query("SELECT * FROM exercises WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun getByName(name: String): ExerciseEntity?
+
+    @Query("UPDATE exercises SET is_hidden = :hidden WHERE id = :id")
+    suspend fun setHidden(id: Long, hidden: Boolean)
 
     @Query("SELECT COUNT(*) FROM exercises WHERE name = :name COLLATE NOCASE")
     suspend fun countWithName(name: String): Int

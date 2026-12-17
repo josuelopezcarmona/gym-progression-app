@@ -75,11 +75,12 @@ class LogWorkoutViewModel(private val repository: ExerciseRepository) : ViewMode
 
     fun deleteExercise(exercise: ExerciseEntity) {
         viewModelScope.launch {
-            val message = when (val result = repository.delete(exercise)) {
+            val message = when (repository.delete(exercise)) {
                 DeleteExerciseResult.Deleted -> "Removed ${exercise.name} from your list"
+                DeleteExerciseResult.HiddenKeepingHistory ->
+                    "Removed ${exercise.name}. Its past workouts are kept"
                 DeleteExerciseResult.BuiltIn -> "Built-in exercises can't be removed"
-                is DeleteExerciseResult.HasLogs ->
-                    "${exercise.name} has ${result.count} logged workouts, so it can't be removed"
+                DeleteExerciseResult.NotInList -> "${exercise.name} isn't in your list"
             }
             _messages.send(message)
         }

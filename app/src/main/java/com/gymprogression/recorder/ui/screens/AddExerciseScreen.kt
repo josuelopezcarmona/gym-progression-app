@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -47,6 +48,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.gymprogression.recorder.GymApp
 import com.gymprogression.recorder.data.AddExerciseResult
+import com.gymprogression.recorder.data.DeleteExerciseResult
 import com.gymprogression.recorder.data.ExerciseCatalog
 import com.gymprogression.recorder.data.ExerciseRepository
 import com.gymprogression.recorder.data.model.CatalogExercise
@@ -123,11 +125,26 @@ class AddExerciseViewModel(
         group.value = value
     }
 
-    fun add(exercise: CatalogExercise) {
+    /** Tapping an exercise adds it; tapping one that's already added removes it again. */
+    fun toggle(row: CatalogRow) {
+        val exercise = row.exercise
         viewModelScope.launch {
-            val message = when (val result = repository.addFromCatalog(exercise)) {
-                is AddExerciseResult.Added -> "Added ${exercise.name} to ${result.group.label}"
-                AddExerciseResult.AlreadyInList -> "${exercise.name} is already in your list"
+            val message = if (row.alreadyAdded) {
+                when (repository.removeByName(exercise.name)) {
+                    DeleteExerciseResult.Deleted, DeleteExerciseResult.NotInList ->
+                        "Removed ${exercise.name} from your list"
+                    DeleteExerciseResult.HiddenKeepingHistory ->
+                        "Removed ${exercise.name}. Its past workouts are kept"
+                    DeleteExerciseResult.BuiltIn ->
+                        "${exercise.name} is a built-in exercise and stays in your list"
+                }
+            } else {
+                when (val result = repository.addFromCatalog(exercise)) {
+                    is AddExerciseResult.Added -> "Added ${exercise.name} to ${result.group.label}"
+                    is AddExerciseResult.Restored ->
+                        "${exercise.name} is back in ${result.group.label} with its past workouts"
+                    AddExerciseResult.AlreadyInList -> "${exercise.name} is already in your list"
+                }
             }
             _messages.send(message)
         }
@@ -145,9 +162,15 @@ fun AddExerciseScreen(initialGroup: MuscleGroup?, showMessage: (String) -> Unit)
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { showMessage(it) }
+    }
+
+    // Start each category at the top of its list.
+    LaunchedEffect(state.group) {
+        listState.scrollToItem(0)
     }
 
     Column(
@@ -215,9 +238,9 @@ fun AddExerciseScreen(initialGroup: MuscleGroup?, showMessage: (String) -> Unit)
                     modifier = Modifier.padding(24.dp),
                 )
             }
-            else -> LazyColumn {
+            else -> LazyColumn(state = listState) {
                 items(state.rows, key = { it.exercise.id }) { row ->
-                    CatalogItem(row, onAdd = { viewModel.add(row.exercise) })
+                    CatalogItem(row, onToggle = { viewModel.toggle(row) })
                 }
             }
         }
@@ -225,7 +248,7 @@ fun AddExerciseScreen(initialGroup: MuscleGroup?, showMessage: (String) -> Unit)
 }
 
 @Composable
-private fun CatalogItem(row: CatalogRow, onAdd: () -> Unit) {
+private fun CatalogItem(row: CatalogRow, onToggle: () -> Unit) {
     val exercise = row.exercise
     val details = buildList {
         add(muscleSummary(exercise.primary, exercise.secondary))
@@ -238,13 +261,13 @@ private fun CatalogItem(row: CatalogRow, onAdd: () -> Unit) {
             if (row.alreadyAdded) {
                 Icon(
                     Icons.Filled.CheckCircle,
-                    contentDescription = "Already in your list",
+                    contentDescription = "In your list. Tap to remove",
                     tint = MaterialTheme.colorScheme.primary,
                 )
             } else {
                 Icon(Icons.Filled.AddCircleOutline, contentDescription = "Add ${exercise.name}")
             }
         },
-        modifier = Modifier.clickable(enabled = !row.alreadyAdded, onClick = onAdd),
+        modifier = Modifier.clickable(onClick = onToggle),
     )
 }

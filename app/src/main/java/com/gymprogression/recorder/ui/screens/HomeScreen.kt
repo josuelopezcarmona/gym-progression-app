@@ -143,7 +143,7 @@ class HomeViewModel(
         return HomeUiState(
             loading = false,
             name = profile.name,
-            recent = logs.distinctBy { it.exercise.id }.take(MAX_RECENT).map { RecentExercise(it.exercise.id, it.exercise.name) },
+            recent = logs.filterNot { it.exercise.isHidden }.distinctBy { it.exercise.id }.take(MAX_RECENT).map { RecentExercise(it.exercise.id, it.exercise.name) },
             week = if (logs.isEmpty()) null else weekSummary(logs),
             lastWorkout = logs.firstOrNull()?.let { latest ->
                 val day = latest.log.epochDay
