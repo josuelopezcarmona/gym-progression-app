@@ -17,7 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -211,6 +213,16 @@ class LogSetsViewModel(
         )
     }
 
+    /** Deletes the workout being edited. */
+    fun delete() {
+        if (logId <= 0) return
+        val name = _state.value.exerciseName
+        viewModelScope.launch {
+            workouts.delete(logId)
+            _done.send("Deleted $name")
+        }
+    }
+
     fun save() {
         val s = _state.value
         if (s.saving || s.loading) return
@@ -283,6 +295,7 @@ fun LogSetsScreen(exerciseId: Long, logId: Long, onDone: (String) -> Unit) {
         onRemoveRow = viewModel::removeRow,
         onCopyLastTime = viewModel::copyLastTime,
         onSave = viewModel::save,
+        onDelete = viewModel::delete,
     )
 }
 
@@ -297,8 +310,10 @@ private fun LogSetsContent(
     onRemoveRow: (Int) -> Unit,
     onCopyLastTime: () -> Unit,
     onSave: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -413,6 +428,36 @@ private fun LogSetsContent(
                 Text(if (state.isEdit) "Save changes" else "Save workout")
             }
         }
+        if (state.isEdit) {
+            item {
+                Button(
+                    onClick = { confirmDelete = true },
+                    enabled = !state.saving,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Delete")
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete workout?") },
+            text = { Text("This removes ${state.exerciseName} and all its sets. It can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
     }
 
     if (showDatePicker) {

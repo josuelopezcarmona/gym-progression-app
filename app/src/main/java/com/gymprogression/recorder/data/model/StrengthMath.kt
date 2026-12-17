@@ -72,3 +72,12 @@ object PersonalBests {
         return latest
     }
 }
+
+object BestSet {
+    /**
+     * The set with the highest volume (weight x reps). Ties go to the heavier set, so with
+     * bodyweight sets (0 kg) the one with the most reps wins.
+     */
+    fun highestVolume(sets: List<LiftedSet>): LiftedSet? =
+        sets.maxWithOrNull(compareBy<LiftedSet>({ it.weightKg * it.reps }, { it.weightKg }, { it.reps }))
+}

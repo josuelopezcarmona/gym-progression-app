@@ -1,7 +1,9 @@
 package com.gymprogression.recorder.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,11 +29,15 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,15 +60,12 @@ import com.gymprogression.recorder.GymApp
 import com.gymprogression.recorder.data.WorkoutRepository
 import com.gymprogression.recorder.data.db.WorkoutLogWithDetails
 import com.gymprogression.recorder.data.liftedSets
-import com.gymprogression.recorder.data.model.LoggedSession
-import com.gymprogression.recorder.data.model.PersonalBests
-import com.gymprogression.recorder.data.model.StrengthMath
+import com.gymprogression.recorder.data.model.BestSet
+import com.gymprogression.recorder.data.model.LiftedSet
 import com.gymprogression.recorder.data.settings.Profile
 import com.gymprogression.recorder.data.settings.SettingsRepository
 import com.gymprogression.recorder.data.settings.WeightUnit
 import com.gymprogression.recorder.ui.formatDay
-import com.gymprogression.recorder.ui.formatSets
-import com.gymprogression.recorder.ui.formatVolume
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -77,20 +80,17 @@ data class HistoryItem(
     val logId: Long,
     val exerciseId: Long,
     val exerciseName: String,
-    val muscleGroupLabel: String,
-    val setCount: Int,
-    val setsText: String,
-    val volumeText: String,
+    /** The highest-volume set, e.g. "100 kg for 8 reps". */
+    val bestSetText: String,
     val notes: String,
 )
 
 data class HistoryDay(val date: LocalDate, val items: List<HistoryItem>)
 
-data class WeekSummary(val workoutDays: Int, val sets: Int, val volumeText: String)
+/** A workout is a day with at least one logged exercise. */
+data class WeekSummary(val workouts: Int)
 
-data class LastWorkout(val date: LocalDate, val exercises: List<String>)
-
-data class BestSummary(val exerciseName: String, val date: LocalDate, val maxText: String, val gainText: String)
+data class LastWorkout(val date: LocalDate, val muscles: List<String>)
 
 data class RecentExercise(val id: Long, val name: String)
 
@@ -105,7 +105,6 @@ data class HomeUiState(
     val recent: List<RecentExercise> = emptyList(),
     val week: WeekSummary? = null,
     val lastWorkout: LastWorkout? = null,
-    val best: BestSummary? = null,
     val getStarted: GetStarted? = null,
     val days: List<HistoryDay> = emptyList(),
 )
@@ -145,29 +144,19 @@ class HomeViewModel(
             loading = false,
             name = profile.name,
             recent = logs.distinctBy { it.exercise.id }.take(MAX_RECENT).map { RecentExercise(it.exercise.id, it.exercise.name) },
-            week = if (logs.isEmpty()) null else weekSummary(logs, unit),
+            week = if (logs.isEmpty()) null else weekSummary(logs),
             lastWorkout = logs.firstOrNull()?.let { latest ->
                 val day = latest.log.epochDay
                 LastWorkout(
                     date = LocalDate.ofEpochDay(day),
-                    exercises = logs.filter { it.log.epochDay == day }.map { it.exercise.name }.distinct(),
+                    // The main focus muscle of each exercise that day, e.g. "Chest, Triceps".
+                    muscles = logs.filter { it.log.epochDay == day }
+                        .map { it.exercise.primaryMuscles.firstOrNull()?.label ?: it.exercise.muscleGroup.label }
+                        .distinct(),
                 )
             },
-            best = bestSummary(logs, unit),
             getStarted = if (dismissed || checklist.allDone) null else checklist,
             days = groupByDay(logs, unit),
-        )
-    }
-
-    private fun bestSummary(logs: List<WorkoutLogWithDetails>, unit: WeightUnit): BestSummary? {
-        val sessions = logs.map { LoggedSession(it.exercise.id, it.log.epochDay, it.log.createdAtMillis, it.liftedSets()) }
-        val best = PersonalBests.latest(sessions) ?: return null
-        val name = logs.firstOrNull { it.exercise.id == best.exerciseId }?.exercise?.name ?: return null
-        return BestSummary(
-            exerciseName = name,
-            date = LocalDate.ofEpochDay(best.epochDay),
-            maxText = unit.format(best.oneRepMaxKg),
-            gainText = "+" + unit.format(best.oneRepMaxKg - best.previousBestKg),
         )
     }
 
@@ -177,15 +166,11 @@ class HomeViewModel(
                 HistoryDay(
                     date = LocalDate.ofEpochDay(day),
                     items = dayLogs.map { log ->
-                        val sets = log.liftedSets()
                         HistoryItem(
                             logId = log.log.id,
                             exerciseId = log.exercise.id,
                             exerciseName = log.exercise.name,
-                            muscleGroupLabel = log.exercise.muscleGroup.label,
-                            setCount = sets.size,
-                            setsText = formatSets(sets, unit),
-                            volumeText = formatVolume(StrengthMath.totalVolumeKg(sets), unit),
+                            bestSetText = BestSet.highestVolume(log.liftedSets())?.let { formatBestSet(it, unit) }.orEmpty(),
                             notes = log.log.notes,
                         )
                     },
@@ -193,16 +178,10 @@ class HomeViewModel(
             }
             .sortedByDescending { it.date }
 
-    /** Totals for the current week, Monday to today. */
-    private fun weekSummary(logs: List<WorkoutLogWithDetails>, unit: WeightUnit): WeekSummary {
+    /** Workouts this week, Monday to today. */
+    private fun weekSummary(logs: List<WorkoutLogWithDetails>): WeekSummary {
         val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toEpochDay()
-        val thisWeek = logs.filter { it.log.epochDay >= monday }
-        val sets = thisWeek.flatMap { it.liftedSets() }
-        return WeekSummary(
-            workoutDays = thisWeek.map { it.log.epochDay }.distinct().size,
-            sets = sets.size,
-            volumeText = formatVolume(StrengthMath.totalVolumeKg(sets), unit),
-        )
+        return WeekSummary(workouts = logs.filter { it.log.epochDay >= monday }.map { it.log.epochDay }.distinct().size)
     }
 
     private companion object {
@@ -280,7 +259,7 @@ fun HomeScreen(
                 )
             }
         }
-        if (state.week != null || state.lastWorkout != null || state.best != null) {
+        if (state.week != null || state.lastWorkout != null) {
             item(key = "cards") { SummaryCards(state) }
         }
         if (state.days.isEmpty() && state.getStarted == null) {
@@ -310,7 +289,7 @@ fun HomeScreen(
                 )
             }
             items(day.items, key = { it.logId }) { item ->
-                HistoryCard(
+                SwipeToDeleteHistoryCard(
                     item = item,
                     onClick = { onEditWorkout(item.exerciseId, item.logId) },
                     onDelete = { pendingDelete = item.logId },
@@ -342,7 +321,7 @@ private fun Header(name: String) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         Text(greeting(name = name), style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Log your lifts. Watch your strength climb.",
+            "Log your lifts.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -430,9 +409,8 @@ private fun SummaryCards(state: HomeUiState) {
         state.week?.let { week ->
             item(key = "week") {
                 SummaryCard("This week") {
-                    Text("${week.workoutDays} ${if (week.workoutDays == 1) "day" else "days"}", style = MaterialTheme.typography.titleLarge)
-                    Text("${week.sets} ${if (week.sets == 1) "set" else "sets"}", style = MaterialTheme.typography.bodyMedium)
-                    Text("${week.volumeText} volume", style = MaterialTheme.typography.bodySmall)
+                    Text(week.workouts.toString(), style = MaterialTheme.typography.displaySmall)
+                    Text(if (week.workouts == 1) "workout" else "workouts", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -441,24 +419,10 @@ private fun SummaryCards(state: HomeUiState) {
                 SummaryCard("Last workout") {
                     Text(formatDay(last.date), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                     Text(
-                        last.exercises.joinToString(", "),
+                        last.muscles.joinToString(", "),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        state.best?.let { best ->
-            item(key = "best") {
-                SummaryCard("New personal best") {
-                    Text(best.maxText, style = MaterialTheme.typography.titleLarge)
-                    Text(best.exerciseName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${best.gainText} est. max · ${formatDay(best.date)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
                     )
                 }
             }
@@ -481,34 +445,66 @@ private fun SummaryCard(title: String, content: @Composable () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HistoryCard(item: HistoryItem, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun SwipeToDeleteHistoryCard(item: HistoryItem, onClick: () -> Unit, onDelete: () -> Unit) {
+    // Swiping left asks for confirmation; the card always springs back until the user confirms.
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) onDelete()
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        modifier = Modifier.padding(horizontal = 16.dp),
+        backgroundContent = {
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.error, MaterialTheme.shapes.medium)
+                    .padding(end = 24.dp),
+            ) {
+                Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onError)
+            }
+        },
+    ) {
+        HistoryCard(item, onClick)
+    }
+}
+
+@Composable
+private fun HistoryCard(item: HistoryItem, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
             .clickable(onClick = onClick),
     ) {
-        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.exerciseName, style = MaterialTheme.typography.titleMedium)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(item.exerciseName, style = MaterialTheme.typography.titleLarge)
+            if (item.bestSetText.isNotEmpty()) {
+                Text(item.bestSetText, style = MaterialTheme.typography.bodyLarge)
+            }
+            if (item.notes.isNotBlank()) {
                 Text(
-                    "${item.muscleGroupLabel} · ${item.setCount} ${if (item.setCount == 1) "set" else "sets"} · ${item.volumeText}",
-                    style = MaterialTheme.typography.bodySmall,
+                    item.notes,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(item.setsText, style = MaterialTheme.typography.bodyMedium)
-                if (item.notes.isNotBlank()) {
-                    Text(
-                        item.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Outlined.Delete, contentDescription = "Delete ${item.exerciseName}")
             }
         }
     }
+}
+
+/** "100 kg for 8 reps", or "Bodyweight for 12 reps" for 0 kg sets. */
+fun formatBestSet(set: LiftedSet, unit: WeightUnit): String {
+    val weight = if (set.weightKg <= 0.0) "Bodyweight" else unit.format(set.weightKg)
+    return "$weight for ${set.reps} ${if (set.reps == 1) "rep" else "reps"}"
 }

@@ -42,3 +42,28 @@ class PersonalBestsTest {
         assertEquals(5L, best.epochDay)
     }
 }
+
+class BestSetTest {
+
+    @Test
+    fun picksHighestVolume() {
+        val sets = listOf(LiftedSet(100.0, 5), LiftedSet(80.0, 8), LiftedSet(90.0, 6))
+        // 500, 640, 540
+        assertEquals(LiftedSet(80.0, 8), BestSet.highestVolume(sets))
+    }
+
+    @Test
+    fun tiesGoToTheHeavierSet() {
+        assertEquals(LiftedSet(100.0, 6), BestSet.highestVolume(listOf(LiftedSet(60.0, 10), LiftedSet(100.0, 6))))
+    }
+
+    @Test
+    fun bodyweightPicksMostReps() {
+        assertEquals(LiftedSet(0.0, 15), BestSet.highestVolume(listOf(LiftedSet(0.0, 12), LiftedSet(0.0, 15))))
+    }
+
+    @Test
+    fun noSetsGivesNull() {
+        assertNull(BestSet.highestVolume(emptyList()))
+    }
+}
