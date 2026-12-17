@@ -1,27 +1,45 @@
 package com.gymprogression.recorder.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,7 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,12 +60,12 @@ import com.gymprogression.recorder.GymApp
 import com.gymprogression.recorder.data.WorkoutRepository
 import com.gymprogression.recorder.data.db.WorkoutLogWithDetails
 import com.gymprogression.recorder.data.liftedSets
-import com.gymprogression.recorder.data.model.StrengthMath
+import com.gymprogression.recorder.data.model.BestSet
+import com.gymprogression.recorder.data.model.LiftedSet
+import com.gymprogression.recorder.data.settings.Profile
 import com.gymprogression.recorder.data.settings.SettingsRepository
 import com.gymprogression.recorder.data.settings.WeightUnit
 import com.gymprogression.recorder.ui.formatDay
-import com.gymprogression.recorder.ui.formatSets
-import com.gymprogression.recorder.ui.formatVolume
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -54,40 +73,91 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.temporal.TemporalAdjusters
 
 data class HistoryItem(
     val logId: Long,
     val exerciseId: Long,
     val exerciseName: String,
-    val muscleGroupLabel: String,
-    val setCount: Int,
-    val setsText: String,
-    val volumeText: String,
+    /** The highest-volume set, e.g. "100 kg for 8 reps". */
+    val bestSetText: String,
     val notes: String,
 )
 
 data class HistoryDay(val date: LocalDate, val items: List<HistoryItem>)
 
-data class WeekSummary(val workoutDays: Int, val sets: Int, val volumeText: String)
+/** A workout is a day with at least one logged exercise. */
+data class WeekSummary(val workouts: Int)
+
+data class LastWorkout(val date: LocalDate, val muscles: List<String>)
+
+data class RecentExercise(val id: Long, val name: String)
+
+/** The Get started checklist. Body weight joins it once the Body tab can log weight. */
+data class GetStarted(val unitChosen: Boolean, val profileDone: Boolean, val firstWorkout: Boolean) {
+    val allDone: Boolean get() = unitChosen && profileDone && firstWorkout
+}
 
 data class HomeUiState(
     val loading: Boolean = true,
+    val name: String = "",
+    val recent: List<RecentExercise> = emptyList(),
     val week: WeekSummary? = null,
+    val lastWorkout: LastWorkout? = null,
+    val getStarted: GetStarted? = null,
     val days: List<HistoryDay> = emptyList(),
 )
 
 class HomeViewModel(
     private val workouts: WorkoutRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
-    val state: StateFlow<HomeUiState> = combine(workouts.observeHistory(), settings.weightUnit) { logs, unit ->
-        HomeUiState(loading = false, week = weekSummary(logs, unit), days = groupByDay(logs, unit))
+    val state: StateFlow<HomeUiState> = combine(
+        workouts.observeHistory(),
+        settings.weightUnit,
+        settings.profile,
+        settings.unitChosen,
+        settings.checklistDismissed,
+    ) { logs, unit, profile, unitChosen, dismissed ->
+        build(logs, unit, profile, unitChosen, dismissed)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun delete(logId: Long) {
         viewModelScope.launch { workouts.delete(logId) }
+    }
+
+    fun dismissChecklist() {
+        viewModelScope.launch { settings.dismissChecklist() }
+    }
+
+    private fun build(
+        logs: List<WorkoutLogWithDetails>,
+        unit: WeightUnit,
+        profile: Profile,
+        unitChosen: Boolean,
+        dismissed: Boolean,
+    ): HomeUiState {
+        val checklist = GetStarted(unitChosen, profile.isComplete, logs.isNotEmpty())
+        return HomeUiState(
+            loading = false,
+            name = profile.name,
+            recent = logs.filterNot { it.exercise.isHidden }.distinctBy { it.exercise.id }.take(MAX_RECENT).map { RecentExercise(it.exercise.id, it.exercise.name) },
+            week = if (logs.isEmpty()) null else weekSummary(logs),
+            lastWorkout = logs.firstOrNull()?.let { latest ->
+                val day = latest.log.epochDay
+                LastWorkout(
+                    date = LocalDate.ofEpochDay(day),
+                    // The main focus muscle of each exercise that day, e.g. "Chest, Triceps".
+                    muscles = logs.filter { it.log.epochDay == day }
+                        .map { it.exercise.primaryMuscles.firstOrNull()?.label ?: it.exercise.muscleGroup.label }
+                        .distinct(),
+                )
+            },
+            getStarted = if (dismissed || checklist.allDone) null else checklist,
+            days = groupByDay(logs, unit),
+        )
     }
 
     private fun groupByDay(logs: List<WorkoutLogWithDetails>, unit: WeightUnit): List<HistoryDay> =
@@ -96,15 +166,11 @@ class HomeViewModel(
                 HistoryDay(
                     date = LocalDate.ofEpochDay(day),
                     items = dayLogs.map { log ->
-                        val sets = log.liftedSets()
                         HistoryItem(
                             logId = log.log.id,
                             exerciseId = log.exercise.id,
                             exerciseName = log.exercise.name,
-                            muscleGroupLabel = log.exercise.muscleGroup.label,
-                            setCount = sets.size,
-                            setsText = formatSets(sets, unit),
-                            volumeText = formatVolume(StrengthMath.totalVolumeKg(sets), unit),
+                            bestSetText = BestSet.highestVolume(log.liftedSets())?.let { formatBestSet(it, unit) }.orEmpty(),
                             notes = log.log.notes,
                         )
                     },
@@ -112,23 +178,34 @@ class HomeViewModel(
             }
             .sortedByDescending { it.date }
 
-    /** Totals for the current week, Monday to today. */
-    private fun weekSummary(logs: List<WorkoutLogWithDetails>, unit: WeightUnit): WeekSummary {
+    /** Workouts this week, Monday to today. */
+    private fun weekSummary(logs: List<WorkoutLogWithDetails>): WeekSummary {
         val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toEpochDay()
-        val thisWeek = logs.filter { it.log.epochDay >= monday }
-        val sets = thisWeek.flatMap { it.liftedSets() }
-        return WeekSummary(
-            workoutDays = thisWeek.map { it.log.epochDay }.distinct().size,
-            sets = sets.size,
-            volumeText = formatVolume(StrengthMath.totalVolumeKg(sets), unit),
-        )
+        return WeekSummary(workouts = logs.filter { it.log.epochDay >= monday }.map { it.log.epochDay }.distinct().size)
     }
+
+    private companion object {
+        const val MAX_RECENT = 8
+    }
+}
+
+/** "Good morning" before noon, "Good afternoon" until 6 PM, then "Good evening". */
+fun greeting(time: LocalTime = LocalTime.now(), name: String = ""): String {
+    val part = when (time.hour) {
+        in 0..11 -> "Good morning"
+        in 12..17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    return if (name.isBlank()) part else "$part, ${name.trim()}"
 }
 
 @Composable
 fun HomeScreen(
+    scrollToTopSignal: Int,
+    onStartWorkout: () -> Unit,
+    onLogExercise: (exerciseId: Long) -> Unit,
     onEditWorkout: (exerciseId: Long, logId: Long) -> Unit,
-    onStartLogging: () -> Unit,
+    onOpenSettings: () -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as GymApp
@@ -138,32 +215,85 @@ fun HomeScreen(
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
     var pendingDelete by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    when {
-        state.loading -> Unit
-        state.days.isEmpty() -> EmptyHistory(onStartLogging)
-        else -> LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            state.week?.let { week -> item { WeekCard(week) } }
-            state.days.forEach { day ->
-                item(key = "day_${day.date}") {
-                    Text(
-                        formatDay(day.date),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                items(day.items, key = { it.logId }) { item ->
-                    HistoryCard(
-                        item = item,
-                        onClick = { onEditWorkout(item.exerciseId, item.logId) },
-                        onDelete = { pendingDelete = item.logId },
-                    )
-                }
+    // Tapping Home while already on Home scrolls back to the top.
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
+    }
+
+    if (state.loading) return
+
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(key = "header") { Header(state.name) }
+        item(key = "start") {
+            Button(
+                onClick = onStartWorkout,
+                contentPadding = PaddingValues(vertical = 16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Icon(Icons.Filled.FitnessCenter, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Start workout", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        if (state.recent.isNotEmpty()) {
+            item(key = "recent") { RecentExercises(state.recent, onLogExercise) }
+        }
+        state.getStarted?.let { checklist ->
+            item(key = "checklist") {
+                GetStartedCard(
+                    checklist = checklist,
+                    onUnit = onOpenSettings,
+                    onProfile = onOpenSettings,
+                    onWorkout = onStartWorkout,
+                    onDismiss = viewModel::dismissChecklist,
+                )
+            }
+        }
+        if (state.week != null || state.lastWorkout != null) {
+            item(key = "cards") { SummaryCards(state) }
+        }
+        if (state.days.isEmpty() && state.getStarted == null) {
+            item(key = "empty") {
+                Text(
+                    "No workouts yet. Tap Start workout to log your first one.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+        }
+        if (state.days.isNotEmpty()) {
+            item(key = "history_title") {
+                Text(
+                    "History",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
+            }
+        }
+        state.days.forEach { day ->
+            item(key = "day_${day.date}") {
+                Text(
+                    formatDay(day.date),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            items(day.items, key = { it.logId }) { item ->
+                SwipeToDeleteHistoryCard(
+                    item = item,
+                    onClick = { onEditWorkout(item.exerciseId, item.logId) },
+                    onDelete = { pendingDelete = item.logId },
+                )
             }
         }
     }
@@ -187,82 +317,194 @@ fun HomeScreen(
 }
 
 @Composable
-private fun WeekCard(week: WeekSummary) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("This week", style = MaterialTheme.typography.labelLarge)
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            ) {
-                Stat(week.workoutDays.toString(), if (week.workoutDays == 1) "workout day" else "workout days")
-                Stat(week.sets.toString(), if (week.sets == 1) "set" else "sets")
-                Stat(week.volumeText, "volume")
+private fun Header(name: String) {
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Text(greeting(name = name), style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Log your lifts.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun RecentExercises(recent: List<RecentExercise>, onLogExercise: (Long) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "Jump back in",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(recent, key = { it.id }) { exercise ->
+                AssistChip(onClick = { onLogExercise(exercise.id) }, label = { Text(exercise.name) })
             }
         }
     }
 }
 
 @Composable
-private fun Stat(value: String, label: String) {
-    Column {
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(label, style = MaterialTheme.typography.bodySmall)
+private fun GetStartedCard(
+    checklist: GetStarted,
+    onUnit: () -> Unit,
+    onProfile: () -> Unit,
+    onWorkout: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Column(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp, end = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Get started", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = "Hide Get started")
+                }
+            }
+            ChecklistRow("Choose kg or lb", checklist.unitChosen, onUnit)
+            ChecklistRow("Add your height and age", checklist.profileDone, onProfile)
+            ChecklistRow("Log your first workout", checklist.firstWorkout, onWorkout)
+        }
     }
 }
 
 @Composable
-private fun HistoryCard(item: HistoryItem, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun ChecklistRow(label: String, done: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !done, onClick = onClick)
+            .padding(vertical = 8.dp),
+    ) {
+        Icon(
+            if (done) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+            contentDescription = if (done) "Done" else "Not done",
+            tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            textDecoration = if (done) TextDecoration.LineThrough else null,
+        )
+    }
+}
+
+@Composable
+private fun SummaryCards(state: HomeUiState) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        state.week?.let { week ->
+            item(key = "week") {
+                SummaryCard("This week") {
+                    Text(week.workouts.toString(), style = MaterialTheme.typography.displaySmall)
+                    Text(if (week.workouts == 1) "workout" else "workouts", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        state.lastWorkout?.let { last ->
+            item(key = "last") {
+                SummaryCard("Last workout") {
+                    Text(formatDay(last.date), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Text(
+                        last.muscles.joinToString(", "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(title: String, content: @Composable () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier
+            .width(168.dp)
+            .height(124.dp),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            content()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToDeleteHistoryCard(item: HistoryItem, onClick: () -> Unit, onDelete: () -> Unit) {
+    // Swiping left asks for confirmation; the card always springs back until the user confirms.
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) onDelete()
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        modifier = Modifier.padding(horizontal = 16.dp),
+        backgroundContent = {
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.error, MaterialTheme.shapes.medium)
+                    .padding(end = 24.dp),
+            ) {
+                Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onError)
+            }
+        },
+    ) {
+        HistoryCard(item, onClick)
+    }
+}
+
+@Composable
+private fun HistoryCard(item: HistoryItem, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
-        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.exerciseName, style = MaterialTheme.typography.titleMedium)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(item.exerciseName, style = MaterialTheme.typography.titleLarge)
+            if (item.bestSetText.isNotEmpty()) {
+                Text(item.bestSetText, style = MaterialTheme.typography.bodyLarge)
+            }
+            if (item.notes.isNotBlank()) {
                 Text(
-                    "${item.muscleGroupLabel} · ${item.setCount} ${if (item.setCount == 1) "set" else "sets"} · ${item.volumeText}",
-                    style = MaterialTheme.typography.bodySmall,
+                    item.notes,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(item.setsText, style = MaterialTheme.typography.bodyMedium)
-                if (item.notes.isNotBlank()) {
-                    Text(
-                        item.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Outlined.Delete, contentDescription = "Delete ${item.exerciseName}")
             }
         }
     }
 }
 
-@Composable
-private fun EmptyHistory(onStartLogging: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("No workouts yet", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Log your first workout and it will show up here, grouped by day.",
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Button(onClick = onStartLogging) { Text("Log a workout") }
-    }
+/** "100 kg for 8 reps", or "Bodyweight for 12 reps" for 0 kg sets. */
+fun formatBestSet(set: LiftedSet, unit: WeightUnit): String {
+    val weight = if (set.weightKg <= 0.0) "Bodyweight" else unit.format(set.weightKg)
+    return "$weight for ${set.reps} ${if (set.reps == 1) "rep" else "reps"}"
 }

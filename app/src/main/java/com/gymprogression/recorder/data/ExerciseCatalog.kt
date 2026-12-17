@@ -33,7 +33,7 @@ class ExerciseCatalog(private val context: Context) {
                 id = item.getString("id"),
                 name = item.getString("name"),
                 primary = item.getJSONArray("primary").toMuscles(),
-                secondary = item.getJSONArray("secondary").toMuscles(),
+                secondary = Muscle.byInvolvement(item.getJSONArray("secondary").toMuscles()),
                 equipment = item.optString("equipment"),
             )
         }

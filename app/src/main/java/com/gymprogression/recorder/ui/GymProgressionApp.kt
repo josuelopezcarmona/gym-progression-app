@@ -16,7 +16,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -59,6 +62,8 @@ fun GymProgressionApp() {
     val onDetail = detailTitle != null
 
     val snackbarHostState = remember { SnackbarHostState() }
+    // Goes up by one each time Home is tapped while already on Home, to scroll it to the top.
+    var homeScrollSignal by rememberSaveable { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message ->
         scope.launch {
@@ -71,7 +76,12 @@ fun GymProgressionApp() {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(detailTitle ?: currentTab?.label ?: "") },
+                title = {
+                    Text(
+                        detailTitle
+                            ?: if (currentTab == TopLevelDestination.HOME) "Gym Progression Recorder" else currentTab?.label ?: ""
+                    )
+                },
                 navigationIcon = {
                     if (onDetail) {
                         IconButton(onClick = { navController.popBackStack() }) {
@@ -95,12 +105,16 @@ fun GymProgressionApp() {
                         NavigationBarItem(
                             selected = tab == currentTab,
                             onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                                if (tab == currentTab) {
+                                    if (tab == TopLevelDestination.HOME) homeScrollSignal++
+                                } else {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
                                 }
                             },
                             icon = { Icon(tab.icon, contentDescription = null) },
@@ -117,17 +131,21 @@ fun GymProgressionApp() {
             modifier = Modifier.padding(innerPadding),
         ) {
             composable(TopLevelDestination.HOME.route) {
+                val goToLog = {
+                    navController.navigate(TopLevelDestination.LOG.route) {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
                 HomeScreen(
+                    scrollToTopSignal = homeScrollSignal,
+                    onStartWorkout = goToLog,
+                    onLogExercise = { exerciseId -> navController.navigate(Routes.logSets(exerciseId)) },
                     onEditWorkout = { exerciseId, logId ->
                         navController.navigate(Routes.logSets(exerciseId, logId))
                     },
-                    onStartLogging = {
-                        navController.navigate(TopLevelDestination.LOG.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     showMessage = showMessage,
                 )
             }
@@ -142,7 +160,7 @@ fun GymProgressionApp() {
             }
             composable(TopLevelDestination.PROGRESS.route) { ProgressScreen() }
             composable(TopLevelDestination.BODY.route) { BodyScreen() }
-            composable(Routes.SETTINGS) { SettingsScreen() }
+            composable(Routes.SETTINGS) { SettingsScreen(showMessage = showMessage) }
             composable(
                 route = Routes.ADD_EXERCISE,
                 arguments = listOf(

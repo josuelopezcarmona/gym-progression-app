@@ -27,6 +27,11 @@ data class ExerciseEntity(
     @ColumnInfo(name = "secondary_muscles") val secondaryMuscles: List<Muscle> = emptyList(),
     /** The catalog entry this was added from, or null for built-in exercises. */
     @ColumnInfo(name = "catalog_id") val catalogId: String? = null,
+    /**
+     * Removed from the user's list but kept so past workouts still show. Hidden exercises don't
+     * appear on the Log tab; adding the same exercise again brings it back with its history.
+     */
+    @ColumnInfo(name = "is_hidden", defaultValue = "0") val isHidden: Boolean = false,
 )
 
 /** One exercise performed on one day. Its sets live in [SetEntryEntity]. */
