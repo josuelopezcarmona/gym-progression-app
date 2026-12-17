@@ -14,6 +14,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
@@ -49,6 +50,7 @@ import com.gymprogression.recorder.data.settings.SettingsRepository
 import com.gymprogression.recorder.data.settings.WeightUnit
 import com.gymprogression.recorder.ui.components.ChartSeries
 import com.gymprogression.recorder.ui.components.LineChart
+import com.gymprogression.recorder.ui.formatDay
 import com.gymprogression.recorder.ui.formatShortDay
 import com.gymprogression.recorder.ui.formatVolume
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,6 +106,8 @@ data class ProgressUiState(
     /** Body weight 7-day average, when showing body weight. */
     val average: List<ChartPoint> = emptyList(),
     val emptyMessage: String? = null,
+    /** Which log button to offer under [emptyMessage], if any. */
+    val emptyAction: EmptyAction? = null,
 )
 
 class ProgressViewModel(
@@ -140,6 +144,7 @@ class ProgressViewModel(
                     } else {
                         null
                     },
+                    emptyAction = if (points.isEmpty()) EmptyAction.LOG_WORKOUT else null,
                 )
             }
             ProgressView.EXERCISE -> {
@@ -157,6 +162,7 @@ class ProgressViewModel(
                         points.isEmpty() -> "No ${selected.name} sessions in this period. Try a longer timeline."
                         else -> null
                     },
+                    emptyAction = if (selected == null) EmptyAction.LOG_WORKOUT else null,
                 )
             }
             ProgressView.BODY -> {
@@ -172,6 +178,7 @@ class ProgressViewModel(
                     } else {
                         null
                     },
+                    emptyAction = if (points.isEmpty()) EmptyAction.LOG_BODY_WEIGHT else null,
                 )
             }
         }
@@ -194,8 +201,11 @@ class ProgressViewModel(
     }
 }
 
+/** The shortcut offered on an empty chart. */
+enum class EmptyAction(val label: String) { LOG_WORKOUT("Log a workout"), LOG_BODY_WEIGHT("Log body weight") }
+
 @Composable
-fun ProgressScreen() {
+fun ProgressScreen(onLogWorkout: () -> Unit, onLogBodyWeight: () -> Unit) {
     val app = LocalContext.current.applicationContext as GymApp
     val viewModel: ProgressViewModel = viewModel(
         factory = viewModelFactory {
@@ -231,7 +241,12 @@ fun ProgressScreen() {
             ExercisePicker(state.exercises, state.selectedExercise, viewModel::setExercise)
             Segmented(ExerciseMetric.entries, state.metric, { it.label }, viewModel::setMetric)
         }
-        ChartCard(state)
+        ChartCard(state) { action ->
+            when (action) {
+                EmptyAction.LOG_WORKOUT -> onLogWorkout()
+                EmptyAction.LOG_BODY_WEIGHT -> onLogBodyWeight()
+            }
+        }
         Explanation(state)
     }
 }
@@ -281,7 +296,7 @@ private fun ExercisePicker(options: List<ExerciseOption>, selected: ExerciseOpti
 }
 
 @Composable
-private fun ChartCard(state: ProgressUiState) {
+private fun ChartCard(state: ProgressUiState, onEmptyAction: (EmptyAction) -> Unit) {
     val unit = state.unit
     val formatY: (Double) -> String = when {
         state.view == ProgressView.OVERALL -> ::formatPercent
@@ -300,6 +315,9 @@ private fun ChartCard(state: ProgressUiState) {
             val message = state.emptyMessage
             if (message != null) {
                 Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                state.emptyAction?.let { action ->
+                    FilledTonalButton(onClick = { onEmptyAction(action) }) { Text(action.label) }
+                }
                 return@Column
             }
             val first = state.main.first()
@@ -330,6 +348,9 @@ private fun ChartCard(state: ProgressUiState) {
             LineChart(
                 series = series,
                 formatY = formatY,
+                formatReadout = { point ->
+                    "${formatY(point.value)} · ${formatDay(LocalDate.ofEpochDay(point.epochDay))}"
+                },
                 description = "$title chart, latest ${formatY(last.value)}",
                 startDay = state.timeline.startDay(),
                 modifier = Modifier.padding(top = 8.dp),

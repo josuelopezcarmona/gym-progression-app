@@ -125,29 +125,25 @@ fun GymProgressionApp() {
             }
         },
     ) { innerPadding ->
+        fun goToTab(destination: TopLevelDestination) {
+            navController.navigate(destination.route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        val goToLog = { goToTab(TopLevelDestination.LOG) }
+        val goToBody = { goToTab(TopLevelDestination.BODY) }
         NavHost(
             navController = navController,
             startDestination = TopLevelDestination.HOME.route,
             modifier = Modifier.padding(innerPadding),
         ) {
             composable(TopLevelDestination.HOME.route) {
-                val goToLog = {
-                    navController.navigate(TopLevelDestination.LOG.route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
                 HomeScreen(
                     scrollToTopSignal = homeScrollSignal,
                     onStartWorkout = goToLog,
-                    onLogBodyWeight = {
-                        navController.navigate(TopLevelDestination.BODY.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onLogBodyWeight = goToBody,
                     onLogExercise = { exerciseId -> navController.navigate(Routes.logSets(exerciseId)) },
                     onEditWorkout = { exerciseId, logId ->
                         navController.navigate(Routes.logSets(exerciseId, logId))
@@ -165,7 +161,9 @@ fun GymProgressionApp() {
                     showMessage = showMessage,
                 )
             }
-            composable(TopLevelDestination.PROGRESS.route) { ProgressScreen() }
+            composable(TopLevelDestination.PROGRESS.route) {
+                ProgressScreen(onLogWorkout = goToLog, onLogBodyWeight = goToBody)
+            }
             composable(TopLevelDestination.BODY.route) {
                 BodyScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
