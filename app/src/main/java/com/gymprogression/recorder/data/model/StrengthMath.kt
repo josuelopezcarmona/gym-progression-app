@@ -36,3 +36,39 @@ object SessionCompare {
             reps = latest.sumOf { it.reps } - previous.sumOf { it.reps },
         )
 }
+
+/** One logged session of an exercise, in the order it happened. */
+data class LoggedSession(
+    val exerciseId: Long,
+    val epochDay: Long,
+    val createdAtMillis: Long,
+    val sets: List<LiftedSet>,
+)
+
+/** A session that beat every earlier session of the same exercise on estimated max. */
+data class PersonalBest(
+    val exerciseId: Long,
+    val epochDay: Long,
+    val oneRepMaxKg: Double,
+    val previousBestKg: Double,
+)
+
+object PersonalBests {
+    /**
+     * The most recent new personal best across all exercises, by Epley estimated max.
+     * An exercise's first session doesn't count, since there is nothing to beat yet.
+     */
+    fun latest(sessions: List<LoggedSession>): PersonalBest? {
+        val bestSoFar = mutableMapOf<Long, Double>()
+        var latest: PersonalBest? = null
+        sessions.sortedWith(compareBy({ it.epochDay }, { it.createdAtMillis })).forEach { session ->
+            val best = StrengthMath.bestEpleyOneRepMaxKg(session.sets)
+            val previous = bestSoFar[session.exerciseId]
+            if (previous != null && best > previous + 1e-9) {
+                latest = PersonalBest(session.exerciseId, session.epochDay, best, previous)
+            }
+            if (previous == null || best > previous) bestSoFar[session.exerciseId] = best
+        }
+        return latest
+    }
+}
