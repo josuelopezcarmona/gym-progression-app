@@ -113,6 +113,6 @@ interface BodyWeightDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: BodyWeightEntity)
 
-    @Delete
-    suspend fun delete(entry: BodyWeightEntity)
+    @Query("DELETE FROM body_weights WHERE epoch_day = :epochDay")
+    suspend fun deleteDay(epochDay: Long)
 }

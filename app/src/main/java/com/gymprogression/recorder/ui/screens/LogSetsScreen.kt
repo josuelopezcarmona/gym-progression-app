@@ -542,7 +542,7 @@ private const val MILLIS_PER_DAY = 86_400_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorkoutDatePicker(initial: LocalDate, onDismiss: () -> Unit, onPicked: (LocalDate) -> Unit) {
+fun WorkoutDatePicker(initial: LocalDate, onDismiss: () -> Unit, onPicked: (LocalDate) -> Unit) {
     // The date picker works in UTC midnight milliseconds.
     val todayMillis = LocalDate.now().toEpochDay() * MILLIS_PER_DAY
     val pickerState = rememberDatePickerState(

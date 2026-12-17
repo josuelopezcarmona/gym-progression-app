@@ -23,12 +23,6 @@ fun ProgressScreen() = Placeholder(
 )
 
 @Composable
-fun BodyScreen() = Placeholder(
-    title = "Body",
-    body = "Log your body weight over time and keep your height and age up to date.",
-)
-
-@Composable
 private fun Placeholder(title: String, body: String) {
     Column(
         modifier = Modifier
