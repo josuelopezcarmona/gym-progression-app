@@ -2,6 +2,7 @@ package com.gymprogression.recorder.data.db
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.gymprogression.recorder.data.model.Movement
 import com.gymprogression.recorder.data.model.Muscle
 
 /**
@@ -25,6 +26,30 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
                     seed.name,
                 ),
             )
+        }
+    }
+}
+
+/**
+ * Version 3 to 4: classifies every exercise as compound or isolation, from its name and muscles.
+ * Users can change the classification later from the Progress tab.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE exercises ADD COLUMN movement TEXT NOT NULL DEFAULT 'ISOLATION'")
+        val rows = mutableListOf<Pair<Long, Movement>>()
+        db.query("SELECT id, name, primary_muscles, secondary_muscles FROM exercises").use { cursor ->
+            while (cursor.moveToNext()) {
+                val movement = Movement.classify(
+                    name = cursor.getString(1),
+                    primary = Muscle.decode(cursor.getString(2)),
+                    secondary = Muscle.decode(cursor.getString(3)),
+                )
+                rows += cursor.getLong(0) to movement
+            }
+        }
+        rows.forEach { (id, movement) ->
+            db.execSQL("UPDATE exercises SET movement = ? WHERE id = ?", arrayOf<Any>(movement.name, id))
         }
     }
 }

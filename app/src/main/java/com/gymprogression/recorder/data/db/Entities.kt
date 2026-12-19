@@ -7,6 +7,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import com.gymprogression.recorder.data.model.Movement
 import com.gymprogression.recorder.data.model.Muscle
 import com.gymprogression.recorder.data.model.MuscleGroup
 
@@ -32,6 +33,11 @@ data class ExerciseEntity(
      * appear on the Log tab; adding the same exercise again brings it back with its history.
      */
     @ColumnInfo(name = "is_hidden", defaultValue = "0") val isHidden: Boolean = false,
+    /**
+     * Compound or isolation. Only compound exercises get an estimated 1RM chart and count toward
+     * the Overall Strength Index.
+     */
+    @ColumnInfo(name = "movement", defaultValue = "'ISOLATION'") val movement: Movement = Movement.ISOLATION,
 )
 
 /** One exercise performed on one day. Its sets live in [SetEntryEntity]. */

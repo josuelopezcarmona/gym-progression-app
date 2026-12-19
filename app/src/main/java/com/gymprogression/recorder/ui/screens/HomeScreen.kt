@@ -65,6 +65,10 @@ import com.gymprogression.recorder.data.db.WorkoutLogWithDetails
 import com.gymprogression.recorder.data.liftedSets
 import com.gymprogression.recorder.data.model.BestSet
 import com.gymprogression.recorder.data.model.BodyWeightMath
+import com.gymprogression.recorder.data.model.ChartPoint
+import com.gymprogression.recorder.data.model.ProgressMath
+import com.gymprogression.recorder.data.model.Timeline
+import com.gymprogression.recorder.ui.components.Sparkline
 import com.gymprogression.recorder.data.model.WeighIn
 import com.gymprogression.recorder.data.model.LiftedSet
 import com.gymprogression.recorder.data.settings.Profile
@@ -99,6 +103,9 @@ data class LastWorkout(val date: LocalDate, val muscles: List<String>)
 
 data class RecentExercise(val id: Long, val name: String)
 
+/** Overall Strength Index change since the baselines, and recent points for a small chart. */
+data class StrengthSummary(val changeText: String, val recent: List<ChartPoint>)
+
 data class BodyWeightSummary(val weightText: String, val changeText: String?, val date: LocalDate)
 
 /** The Get started checklist. */
@@ -117,6 +124,7 @@ private data class HomeSettings(
     val profile: Profile,
     val unitChosen: Boolean,
     val dismissed: Boolean,
+    val strengthExcluded: Set<Long>,
 )
 
 data class HomeUiState(
@@ -126,6 +134,7 @@ data class HomeUiState(
     val week: WeekSummary? = null,
     val lastWorkout: LastWorkout? = null,
     val bodyWeight: BodyWeightSummary? = null,
+    val strength: StrengthSummary? = null,
     val getStarted: GetStarted? = null,
     val days: List<HistoryDay> = emptyList(),
 )
@@ -141,8 +150,9 @@ class HomeViewModel(
         settings.profile,
         settings.unitChosen,
         settings.checklistDismissed,
-    ) { unit, profile, unitChosen, dismissed ->
-        HomeSettings(unit, profile, unitChosen, dismissed)
+        settings.strengthExcluded,
+    ) { unit, profile, unitChosen, dismissed, excluded ->
+        HomeSettings(unit, profile, unitChosen, dismissed, excluded)
     }
 
     val state: StateFlow<HomeUiState> = combine(
@@ -150,7 +160,7 @@ class HomeViewModel(
         bodyWeights.observeAll(),
         homeSettings,
     ) { logs, weighIns, s ->
-        build(logs, weighIns, s.unit, s.profile, s.unitChosen, s.dismissed)
+        build(logs, weighIns, s.unit, s.profile, s.unitChosen, s.dismissed, s.strengthExcluded)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun delete(logId: Long) {
@@ -168,6 +178,7 @@ class HomeViewModel(
         profile: Profile,
         unitChosen: Boolean,
         dismissed: Boolean,
+        strengthExcluded: Set<Long>,
     ): HomeUiState {
         val checklist = GetStarted(unitChosen, profile.isComplete, logs.isNotEmpty(), weighIns.isNotEmpty())
         val latestWeight = BodyWeightMath.withChanges(weighIns).firstOrNull()
@@ -191,6 +202,13 @@ class HomeViewModel(
                     weightText = unit.format(it.weighIn.weightKg),
                     changeText = it.changeKg?.let { change -> formatWeightChange(change, unit) },
                     date = LocalDate.ofEpochDay(it.weighIn.epochDay),
+                )
+            },
+            strength = strengthIndexFor(logs, strengthExcluded)?.points?.takeIf { it.size >= 2 }?.let { points ->
+                StrengthSummary(
+                    // The index is 100 at the baselines, so 112 reads as +12%.
+                    changeText = formatPercent(points.last().value - 100.0),
+                    recent = ProgressMath.inTimeline(points, Timeline.YEAR).ifEmpty { points },
                 )
             },
             getStarted = if (dismissed || checklist.allDone) null else checklist,
@@ -317,7 +335,7 @@ fun HomeScreen(
                 )
             }
         }
-        if (state.week != null || state.lastWorkout != null || state.bodyWeight != null) {
+        if (state.week != null || state.lastWorkout != null || state.bodyWeight != null || state.strength != null) {
             item(key = "cards") { SummaryCards(state) }
         }
         if (state.days.isEmpty() && state.getStarted == null) {
@@ -471,6 +489,22 @@ private fun SummaryCards(state: HomeUiState) {
                 SummaryCard("This week") {
                     Text(week.workouts.toString(), style = MaterialTheme.typography.displaySmall)
                     Text(if (week.workouts == 1) "workout" else "workouts", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        state.strength?.let { strength ->
+            item(key = "strength") {
+                SummaryCard("Strength") {
+                    Text(strength.changeText, style = MaterialTheme.typography.titleLarge)
+                    Text("since you started", style = MaterialTheme.typography.bodySmall)
+                    Sparkline(
+                        points = strength.recent,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(32.dp)
+                            .padding(top = 4.dp),
+                    )
                 }
             }
         }

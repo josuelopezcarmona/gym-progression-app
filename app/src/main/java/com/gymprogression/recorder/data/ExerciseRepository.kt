@@ -3,6 +3,7 @@ package com.gymprogression.recorder.data
 import com.gymprogression.recorder.data.db.ExerciseDao
 import com.gymprogression.recorder.data.db.ExerciseEntity
 import com.gymprogression.recorder.data.model.CatalogExercise
+import com.gymprogression.recorder.data.model.Movement
 import com.gymprogression.recorder.data.model.Muscle
 import com.gymprogression.recorder.data.model.MuscleGroup
 import kotlinx.coroutines.flow.Flow
@@ -53,10 +54,14 @@ class ExerciseRepository(private val dao: ExerciseDao) {
                 primaryMuscles = exercise.primary,
                 secondaryMuscles = Muscle.byInvolvement(exercise.secondary),
                 catalogId = exercise.id,
+                movement = Movement.classify(exercise.name, exercise.primary, exercise.secondary),
             )
         )
         return AddExerciseResult.Added(group)
     }
+
+    /** Marks an exercise as compound or isolation. */
+    suspend fun setMovement(exerciseId: Long, movement: Movement) = dao.setMovement(exerciseId, movement)
 
     /** Removes a catalog exercise from the list, found by name (used when deselecting it). */
     suspend fun removeByName(name: String): DeleteExerciseResult {

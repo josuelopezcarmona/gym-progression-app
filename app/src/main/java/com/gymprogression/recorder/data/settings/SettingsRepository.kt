@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -53,7 +54,23 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[CHECKLIST_DISMISSED] = true }
     }
 
+    /**
+     * Compound exercises the user left out of the Overall Strength Index. Stored as exclusions so
+     * that newly added compound lifts count by default.
+     */
+    val strengthExcluded: Flow<Set<Long>> = dataStore.data.map { prefs ->
+        prefs[STRENGTH_EXCLUDED].orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    suspend fun setInStrengthIndex(exerciseId: Long, included: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[STRENGTH_EXCLUDED].orEmpty()
+            prefs[STRENGTH_EXCLUDED] = if (included) current - exerciseId.toString() else current + exerciseId.toString()
+        }
+    }
+
     private companion object {
+        val STRENGTH_EXCLUDED = stringSetPreferencesKey("strength_index_excluded")
         val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
         val NAME = stringPreferencesKey("profile_name")
         val HEIGHT_CM = doublePreferencesKey("profile_height_cm")
