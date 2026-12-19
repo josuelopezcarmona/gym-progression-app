@@ -103,7 +103,7 @@ data class LastWorkout(val date: LocalDate, val muscles: List<String>)
 
 data class RecentExercise(val id: Long, val name: String)
 
-/** Overall strength change since starting, and recent points for a small chart. */
+/** Overall Strength Index change since the baselines, and recent points for a small chart. */
 data class StrengthSummary(val changeText: String, val recent: List<ChartPoint>)
 
 data class BodyWeightSummary(val weightText: String, val changeText: String?, val date: LocalDate)
@@ -124,6 +124,7 @@ private data class HomeSettings(
     val profile: Profile,
     val unitChosen: Boolean,
     val dismissed: Boolean,
+    val strengthExcluded: Set<Long>,
 )
 
 data class HomeUiState(
@@ -149,8 +150,9 @@ class HomeViewModel(
         settings.profile,
         settings.unitChosen,
         settings.checklistDismissed,
-    ) { unit, profile, unitChosen, dismissed ->
-        HomeSettings(unit, profile, unitChosen, dismissed)
+        settings.strengthExcluded,
+    ) { unit, profile, unitChosen, dismissed, excluded ->
+        HomeSettings(unit, profile, unitChosen, dismissed, excluded)
     }
 
     val state: StateFlow<HomeUiState> = combine(
@@ -158,7 +160,7 @@ class HomeViewModel(
         bodyWeights.observeAll(),
         homeSettings,
     ) { logs, weighIns, s ->
-        build(logs, weighIns, s.unit, s.profile, s.unitChosen, s.dismissed)
+        build(logs, weighIns, s.unit, s.profile, s.unitChosen, s.dismissed, s.strengthExcluded)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun delete(logId: Long) {
@@ -176,6 +178,7 @@ class HomeViewModel(
         profile: Profile,
         unitChosen: Boolean,
         dismissed: Boolean,
+        strengthExcluded: Set<Long>,
     ): HomeUiState {
         val checklist = GetStarted(unitChosen, profile.isComplete, logs.isNotEmpty(), weighIns.isNotEmpty())
         val latestWeight = BodyWeightMath.withChanges(weighIns).firstOrNull()
@@ -201,9 +204,10 @@ class HomeViewModel(
                     date = LocalDate.ofEpochDay(it.weighIn.epochDay),
                 )
             },
-            strength = overallStrengthPoints(logs).takeIf { it.size >= 2 }?.let { points ->
+            strength = strengthIndexFor(logs, strengthExcluded)?.points?.takeIf { it.size >= 2 }?.let { points ->
                 StrengthSummary(
-                    changeText = formatPercent(points.last().value),
+                    // The index is 100 at the baselines, so 112 reads as +12%.
+                    changeText = formatPercent(points.last().value - 100.0),
                     recent = ProgressMath.inTimeline(points, Timeline.YEAR).ifEmpty { points },
                 )
             },

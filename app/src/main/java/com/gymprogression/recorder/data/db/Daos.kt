@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.gymprogression.recorder.data.model.Movement
 import com.gymprogression.recorder.data.model.MuscleGroup
 import kotlinx.coroutines.flow.Flow
 
@@ -33,6 +34,9 @@ interface ExerciseDao {
 
     @Query("UPDATE exercises SET is_hidden = :hidden WHERE id = :id")
     suspend fun setHidden(id: Long, hidden: Boolean)
+
+    @Query("UPDATE exercises SET movement = :movement WHERE id = :id")
+    suspend fun setMovement(id: Long, movement: Movement)
 
     @Query("SELECT COUNT(*) FROM exercises WHERE name = :name COLLATE NOCASE")
     suspend fun countWithName(name: String): Int

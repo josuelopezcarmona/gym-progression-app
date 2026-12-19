@@ -1,5 +1,6 @@
 package com.gymprogression.recorder.data.db
 
+import com.gymprogression.recorder.data.model.Movement
 import com.gymprogression.recorder.data.model.Muscle
 import com.gymprogression.recorder.data.model.Muscle.ABDOMINALS
 import com.gymprogression.recorder.data.model.Muscle.BICEPS
@@ -28,6 +29,7 @@ object SeedExercises {
             muscleGroup = primary.first().group,
             primaryMuscles = primary,
             secondaryMuscles = secondary,
+            movement = Movement.classify(name, primary, secondary),
         )
 
     private val press = listOf(SHOULDERS, TRICEPS)
