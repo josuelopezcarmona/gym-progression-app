@@ -53,6 +53,7 @@ class ExerciseRepository(private val dao: ExerciseDao) {
                 primaryMuscles = exercise.primary,
                 secondaryMuscles = Muscle.byInvolvement(exercise.secondary),
                 catalogId = exercise.id,
+                isCompound = exercise.isCompound,
             )
         )
         return AddExerciseResult.Added(group)

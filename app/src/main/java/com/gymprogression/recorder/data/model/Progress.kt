@@ -5,16 +5,23 @@ import java.time.LocalDate
 /** A point on a progress chart: a day and a value. */
 data class ChartPoint(val epochDay: Long, val value: Double)
 
-/** The timeline buttons on the Progress tab. */
-enum class Timeline(val label: String, val days: Long?) {
-    WEEK("Week", 7),
-    MONTH("Month", 30),
-    YEAR("Year", 365),
-    ALL("All", null),
+/** The time range buttons on the Progress tab. YTD runs from January 1 of this year. */
+enum class Timeline(val label: String) {
+    WEEK("Week"),
+    MONTH("Month"),
+    YEAR("Year"),
+    YTD("YTD"),
+    ALL("All"),
     ;
 
-    /** First day shown, or null for all time. */
-    fun startDay(today: LocalDate = LocalDate.now()): Long? = days?.let { today.toEpochDay() - (it - 1) }
+    /** First day shown, or null for all time. Week, Month and Year are the last 7, 30 and 365 days. */
+    fun startDay(today: LocalDate = LocalDate.now()): Long? = when (this) {
+        WEEK -> today.toEpochDay() - 6
+        MONTH -> today.toEpochDay() - 29
+        YEAR -> today.toEpochDay() - 364
+        YTD -> today.withDayOfYear(1).toEpochDay()
+        ALL -> null
+    }
 }
 
 object ProgressMath {
@@ -38,23 +45,31 @@ object ProgressMath {
             .filter { it.value > 0.0 }
             .sortedBy { it.epochDay }
 
+    /** Exercises need this many days logged before they count toward the Strength Index. */
+    const val MIN_SESSIONS_FOR_INDEX = 2
+
     /**
-     * Overall strength: on each day something was logged, the average % change in estimated
-     * one-rep max across every exercise trained so far, compared with that exercise's first session.
-     * Each exercise uses its most recent session up to that day. Averaging percentages keeps a big
-     * lift like the squat from drowning out smaller ones. Pass only chest, back and legs sessions.
+     * Strength Index: 100 means "where you started". Each exercise is normalized against its own
+     * baseline (the estimated one-rep max of its first session), so a big lift like the squat
+     * doesn't drown out smaller ones. On each day, the index is 100 × the average of
+     * (latest estimated max ÷ baseline) over the exercises started by then; 110 means 10% stronger
+     * on average.
+     *
+     * Only exercises with at least [MIN_SESSIONS_FOR_INDEX] days logged are used, and the result is
+     * empty unless there are at least two points, so no index is shown without enough history.
+     * Pass only the sessions of the exercises to include (compound chest, back and legs lifts).
      */
-    fun overallStrength(sessions: List<LoggedSession>): List<ChartPoint> {
-        val byDay = oneRepMaxByExerciseAndDay(sessions)
+    fun strengthIndex(sessions: List<LoggedSession>): List<ChartPoint> {
+        val byDay = oneRepMaxByExerciseAndDay(sessions).filterValues { it.size >= MIN_SESSIONS_FOR_INDEX }
         val days = byDay.values.flatMap { it.keys }.distinct().sorted()
+        if (days.size < 2) return emptyList()
         val baseline = byDay.mapValues { (_, perDay) -> perDay.entries.minBy { it.key }.value }
         return days.map { day ->
-            val changes = byDay.mapNotNull { (exercise, perDay) ->
+            val ratios = byDay.mapNotNull { (exercise, perDay) ->
                 val latest = perDay.filterKeys { it <= day }.maxByOrNull { it.key }?.value ?: return@mapNotNull null
-                val base = baseline.getValue(exercise)
-                (latest / base - 1.0) * 100.0
+                latest / baseline.getValue(exercise)
             }
-            ChartPoint(day, changes.average())
+            ChartPoint(day, 100.0 * ratios.average())
         }
     }
 
@@ -63,7 +78,10 @@ object ProgressMath {
             .mapValues { (_, list) -> oneRepMaxByDay(list).associate { it.epochDay to it.value } }
             .filterValues { it.isNotEmpty() }
 
-    /** Trailing average over the last [windowDays] days (by date, not by entry count). */
+    /**
+     * Rolling average: for each weigh-in, the average of all weigh-ins in the seven calendar days
+     * ending that day (that day and the six before it), by date rather than by entry count.
+     */
     fun movingAverage(points: List<ChartPoint>, windowDays: Long = 7): List<ChartPoint> {
         val sorted = points.sortedBy { it.epochDay }
         return sorted.map { point ->

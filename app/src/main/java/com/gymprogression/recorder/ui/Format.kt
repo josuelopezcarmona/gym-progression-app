@@ -28,3 +28,32 @@ fun formatVolume(volumeKg: Double, unit: WeightUnit): String {
     val value = Math.round(unit.fromKg(volumeKg))
     return "${NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)} ${unit.symbol}"
 }
+
+/** A value already in thousands of [unit], e.g. "12.3k lb". */
+fun formatThousands(thousands: Double, unit: WeightUnit): String =
+    "${String.format(Locale.US, "%.1f", thousands)}k ${unit.symbol}"
+
+/**
+ * A one-line summary of an exercise's sets: "3 sets × 10 reps @ 135 lb" when every set is the
+ * same, otherwise ranges such as "3 sets · 6–10 reps · 135–155 lb".
+ */
+fun formatQuickRead(sets: List<LiftedSet>, unit: WeightUnit): String {
+    if (sets.isEmpty()) return "No sets"
+    val count = if (sets.size == 1) "1 set" else "${sets.size} sets"
+    val minReps = sets.minOf { it.reps }
+    val maxReps = sets.maxOf { it.reps }
+    val minKg = sets.minOf { it.weightKg }
+    val maxKg = sets.maxOf { it.weightKg }
+    val weight = when {
+        maxKg <= 0.0 -> "bodyweight"
+        unit.format(minKg) == unit.format(maxKg) -> unit.format(maxKg)
+        else -> "${unit.format(minKg).removeSuffix(" ${unit.symbol}")}\u2013${unit.format(maxKg)}"
+    }
+    val repsWord = if (maxReps == 1) "rep" else "reps"
+    return if (minReps == maxReps && !weight.contains('\u2013')) {
+        "$count × $maxReps $repsWord @ $weight"
+    } else {
+        val reps = if (minReps == maxReps) "$maxReps $repsWord" else "$minReps\u2013$maxReps reps"
+        "$count · $reps · $weight"
+    }
+}

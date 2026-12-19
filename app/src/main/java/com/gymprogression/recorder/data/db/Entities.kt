@@ -32,6 +32,11 @@ data class ExerciseEntity(
      * appear on the Log tab; adding the same exercise again brings it back with its history.
      */
     @ColumnInfo(name = "is_hidden", defaultValue = "0") val isHidden: Boolean = false,
+    /**
+     * Compound (several muscle groups, two or more joints moving together) or isolation. Only
+     * compound exercises get an estimated one-rep max chart and count toward the Strength Index.
+     */
+    @ColumnInfo(name = "is_compound", defaultValue = "0") val isCompound: Boolean = false,
 )
 
 /** One exercise performed on one day. Its sets live in [SetEntryEntity]. */

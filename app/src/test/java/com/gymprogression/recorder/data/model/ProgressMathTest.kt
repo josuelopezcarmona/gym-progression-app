@@ -22,20 +22,45 @@ class ProgressMathTest {
     }
 
     @Test
-    fun overallStrengthAveragesPercentChanges() {
-        val points = ProgressMath.overallStrength(
+    fun strengthIndexNormalizesEachExerciseAgainstItsBaseline() {
+        val points = ProgressMath.strengthIndex(
             listOf(
                 s(1, 1, 100.0 to 1), // bench baseline 100
                 s(2, 2, 200.0 to 1), // squat baseline 200
-                s(1, 3, 110.0 to 1), // bench +10%
-                s(2, 4, 200.0 to 1), // squat +0%
+                s(1, 3, 110.0 to 1), // bench 1.10
+                s(2, 4, 200.0 to 1), // squat 1.00
             )
         )
         assertEquals(listOf(1L, 2L, 3L, 4L), points.map { it.epochDay })
-        assertEquals(0.0, points[0].value, 1e-9)
-        assertEquals(0.0, points[1].value, 1e-9)
-        assertEquals(5.0, points[2].value, 1e-9) // (10 + 0) / 2
-        assertEquals(5.0, points[3].value, 1e-9)
+        assertEquals(100.0, points[0].value, 1e-9)
+        assertEquals(100.0, points[1].value, 1e-9)
+        assertEquals(105.0, points[2].value, 1e-9) // (1.10 + 1.00) / 2
+        assertEquals(105.0, points[3].value, 1e-9)
+    }
+
+    @Test
+    fun strengthIndexIgnoresExercisesWithOneSession() {
+        val points = ProgressMath.strengthIndex(
+            listOf(s(1, 1, 100.0 to 1), s(1, 5, 120.0 to 1), s(2, 3, 50.0 to 1))
+        )
+        assertEquals(listOf(1L, 5L), points.map { it.epochDay })
+        assertEquals(120.0, points.last().value, 1e-9)
+    }
+
+    @Test
+    fun strengthIndexNeedsEnoughHistory() {
+        assertEquals(emptyList<ChartPoint>(), ProgressMath.strengthIndex(emptyList()))
+        assertEquals(emptyList<ChartPoint>(), ProgressMath.strengthIndex(listOf(s(1, 1, 100.0 to 1))))
+        // Two logs on the same day are still one session.
+        assertEquals(emptyList<ChartPoint>(), ProgressMath.strengthIndex(listOf(s(1, 1, 100.0 to 1), s(1, 1, 105.0 to 1))))
+    }
+
+    @Test
+    fun yearToDateStartsOnJanuaryFirst() {
+        val today = LocalDate.of(2026, 3, 10)
+        assertEquals(LocalDate.of(2026, 1, 1).toEpochDay(), Timeline.YTD.startDay(today))
+        val points = listOf(ChartPoint(LocalDate.of(2025, 12, 31).toEpochDay(), 1.0), ChartPoint(LocalDate.of(2026, 1, 1).toEpochDay(), 2.0))
+        assertEquals(listOf(2.0), ProgressMath.inTimeline(points, Timeline.YTD, today).map { it.value })
     }
 
     @Test

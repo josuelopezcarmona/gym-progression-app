@@ -28,7 +28,19 @@ object SeedExercises {
             muscleGroup = primary.first().group,
             primaryMuscles = primary,
             secondaryMuscles = secondary,
+            isCompound = name in compound,
         )
+
+    /** Built-ins that are compound movements; the rest are isolation movements. */
+    private val compound = setOf(
+        "Bench Press", "Incline Bench Press", "Decline Bench Press", "Dumbbell Bench Press",
+        "Incline Dumbbell Press", "Push-Up", "Chest Dip", "Machine Chest Press",
+        "Deadlift", "Pull-Up", "Chin-Up", "Barbell Row", "Dumbbell Row", "Lat Pulldown",
+        "Seated Cable Row", "T-Bar Row", "Face Pull",
+        "Back Squat", "Front Squat", "Leg Press", "Romanian Deadlift", "Bulgarian Split Squat",
+        "Lunge", "Hip Thrust",
+        "Overhead Press", "Dumbbell Shoulder Press",
+    )
 
     private val press = listOf(SHOULDERS, TRICEPS)
 

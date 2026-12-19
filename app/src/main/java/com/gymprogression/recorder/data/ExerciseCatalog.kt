@@ -35,6 +35,7 @@ class ExerciseCatalog(private val context: Context) {
                 primary = item.getJSONArray("primary").toMuscles(),
                 secondary = Muscle.byInvolvement(item.getJSONArray("secondary").toMuscles()),
                 equipment = item.optString("equipment"),
+                isCompound = item.optBoolean("compound"),
             )
         }
     }

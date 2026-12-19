@@ -10,6 +10,11 @@ data class CatalogExercise(
     val primary: List<Muscle>,
     val secondary: List<Muscle>,
     val equipment: String,
+    /**
+     * True for compound movements: several muscle groups working across two or more joints at
+     * once (squat, bench press, row). False for isolation movements (curl, leg extension).
+     */
+    val isCompound: Boolean = false,
 ) {
     /** The muscle the exercise mainly targets. */
     val mainMuscle: Muscle? get() = primary.firstOrNull() ?: secondary.firstOrNull()

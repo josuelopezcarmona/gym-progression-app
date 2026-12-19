@@ -50,4 +50,26 @@ class CatalogAssetTest {
             assertEquals(it.primaryMuscles.first().group, it.muscleGroup)
         }
     }
+
+    @Test
+    fun everyExerciseIsClassifiedCompoundOrIsolation() {
+        var compound = 0
+        for (i in 0 until catalog.length()) {
+            val item = catalog.getJSONObject(i)
+            assertTrue("${item.getString("name")} has no classification", item.has("compound"))
+            if (item.getBoolean("compound")) compound++
+        }
+        assertTrue(compound in 1 until catalog.length())
+    }
+
+    @Test
+    fun seedClassificationMatchesCommonSense() {
+        val byName = SeedExercises.all.associateBy { it.name }
+        listOf("Bench Press", "Deadlift", "Back Squat", "Barbell Row", "Overhead Press").forEach {
+            assertTrue("$it should be compound", byName.getValue(it).isCompound)
+        }
+        listOf("Barbell Curl", "Leg Extension", "Lateral Raise", "Chest Fly", "Tricep Pushdown").forEach {
+            assertTrue("$it should be isolation", !byName.getValue(it).isCompound)
+        }
+    }
 }

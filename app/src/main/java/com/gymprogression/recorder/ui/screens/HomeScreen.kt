@@ -201,9 +201,9 @@ class HomeViewModel(
                     date = LocalDate.ofEpochDay(it.weighIn.epochDay),
                 )
             },
-            strength = overallStrengthPoints(logs).takeIf { it.size >= 2 }?.let { points ->
+            strength = strengthIndexPoints(logs).takeIf { it.size >= 2 }?.let { points ->
                 StrengthSummary(
-                    changeText = formatPercent(points.last().value),
+                    changeText = formatPercent(points.last().value - 100.0),
                     recent = ProgressMath.inTimeline(points, Timeline.YEAR).ifEmpty { points },
                 )
             },
