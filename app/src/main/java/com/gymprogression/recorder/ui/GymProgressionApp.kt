@@ -40,6 +40,7 @@ import com.gymprogression.recorder.ui.screens.LogSetsScreen
 import com.gymprogression.recorder.ui.screens.LogWorkoutScreen
 import com.gymprogression.recorder.ui.screens.ProgressScreen
 import com.gymprogression.recorder.ui.screens.SettingsScreen
+import com.gymprogression.recorder.ui.theme.ComparisonTheme
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,51 +76,55 @@ fun GymProgressionApp() {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        detailTitle
-                            ?: if (currentTab == TopLevelDestination.HOME) "Gym Progression Recorder" else currentTab?.label ?: ""
-                    )
-                },
-                navigationIcon = {
-                    if (onDetail) {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            TabTheme(currentTab) {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            detailTitle
+                                ?: if (currentTab == TopLevelDestination.HOME) "Gym Progression Recorder" else currentTab?.label ?: ""
+                        )
+                    },
+                    navigationIcon = {
+                        if (onDetail) {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
                         }
-                    }
-                },
-                actions = {
-                    if (!onDetail) {
-                        IconButton(onClick = { navController.navigate(Routes.SETTINGS) }) {
-                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    },
+                    actions = {
+                        if (!onDetail) {
+                            IconButton(onClick = { navController.navigate(Routes.SETTINGS) }) {
+                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         },
         bottomBar = {
             if (!onDetail) {
-                NavigationBar {
-                    TopLevelDestination.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = tab == currentTab,
-                            onClick = {
-                                if (tab == currentTab) {
-                                    if (tab == TopLevelDestination.HOME) homeScrollSignal++
-                                } else {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
+                TabTheme(currentTab) {
+                    NavigationBar {
+                        TopLevelDestination.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = tab == currentTab,
+                                onClick = {
+                                    if (tab == currentTab) {
+                                        if (tab == TopLevelDestination.HOME) homeScrollSignal++
+                                    } else {
+                                        navController.navigate(tab.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
                                     }
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
-                        )
+                                },
+                                icon = { Icon(tab.icon, contentDescription = null) },
+                                label = { Text(tab.label) },
+                            )
+                        }
                     }
                 }
             }
@@ -162,7 +167,7 @@ fun GymProgressionApp() {
                 )
             }
             composable(TopLevelDestination.PROGRESS.route) {
-                ProgressScreen(onLogWorkout = goToLog, onLogBodyWeight = goToBody)
+                ComparisonTheme { ProgressScreen(onLogWorkout = goToLog, onLogBodyWeight = goToBody) }
             }
             composable(TopLevelDestination.BODY.route) {
                 BodyScreen(
@@ -209,4 +214,10 @@ fun GymProgressionApp() {
             }
         }
     }
+}
+
+/** Gives the bars around the Progress tab the same look as the tab itself. */
+@Composable
+private fun TabTheme(tab: TopLevelDestination?, content: @Composable () -> Unit) {
+    if (tab == TopLevelDestination.PROGRESS) ComparisonTheme(content = content) else content()
 }

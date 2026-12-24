@@ -10,19 +10,17 @@ enum class Timeline(val label: String) {
     WEEK("Week"),
     MONTH("Month"),
     YEAR("Year"),
-    YTD("YTD"),
-    ALL("All"),
+    ALL("Overall"),
     ;
 
     /**
      * First day shown, or null for all time. Week, month and year are the last 7, 30 and 365
-     * days including today; YTD starts on January 1 of this year.
+     * days including today.
      */
     fun startDay(today: LocalDate = LocalDate.now()): Long? = when (this) {
         WEEK -> today.toEpochDay() - 6
         MONTH -> today.toEpochDay() - 29
         YEAR -> today.toEpochDay() - 364
-        YTD -> today.withDayOfYear(1).toEpochDay()
         ALL -> null
     }
 }

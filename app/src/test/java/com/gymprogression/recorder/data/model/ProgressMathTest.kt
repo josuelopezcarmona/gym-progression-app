@@ -82,14 +82,6 @@ class ProgressMathTest {
     }
 
     @Test
-    fun yearToDateStartsOnJanuaryFirst() {
-        val today = LocalDate.of(2026, 3, 5)
-        assertEquals(LocalDate.of(2026, 1, 1).toEpochDay(), Timeline.YTD.startDay(today))
-        val points = listOf(ChartPoint(LocalDate.of(2025, 12, 31).toEpochDay(), 1.0), ChartPoint(LocalDate.of(2026, 1, 1).toEpochDay(), 2.0))
-        assertEquals(listOf(2.0), ProgressMath.inTimeline(points, Timeline.YTD, today).map { it.value })
-    }
-
-    @Test
     fun rollingAverageCoversEveryDayAndUsesTheLastSevenDays() {
         val avg = ProgressMath.rollingAverage(listOf(ChartPoint(1, 80.0), ChartPoint(3, 82.0), ChartPoint(10, 90.0)))
         val byDay = avg.associate { it.epochDay to it.value }

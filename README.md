@@ -24,3 +24,5 @@ Every pull request is built by GitHub Actions, and the debug APK is attached to 
 ## Credits
 
 The exercise catalog in `app/src/main/assets/exercise_catalog.json` comes from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), released into the public domain.
+
+Headings on the Progress tab are set in [Barlow Semi Condensed](https://github.com/jpt/barlow), used under the SIL Open Font License (`app/src/main/assets/licenses/barlow_ofl.txt`).
