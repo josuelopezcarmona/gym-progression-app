@@ -127,7 +127,7 @@ fun PeriodChart(
     // Left edge and width of the plot from the last draw, to turn a tap into a day.
     val plot = remember { FloatArray(2) }
 
-    Column(modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (formatReadout != null) {
             picked?.let { (line, point) ->
                 val text = formatReadout(point)

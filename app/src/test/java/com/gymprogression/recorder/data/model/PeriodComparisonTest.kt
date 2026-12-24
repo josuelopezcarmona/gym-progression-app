@@ -63,6 +63,20 @@ class PeriodComparisonTest {
     }
 
     @Test
+    fun strengthLineNeverDropsWhenAWeakerLiftJoinsIn() {
+        val result = compare(
+            listOf(
+                single(bench, end - 40, 100.0), single(squat, end - 40, 200.0),
+                single(bench, end - 9, 120.0), single(squat, end - 6, 180.0), single(squat, end - 3, 200.0),
+            )
+        )
+        assertEquals(
+            listOf(ChartPoint(end - 6, 105.0), ChartPoint(end - 3, 110.0)),
+            result.strength!!.currentLine.map { it.copy(value = Math.round(it.value * 1e6) / 1e6) },
+        )
+    }
+
+    @Test
     fun strengthLeavesOutLiftsNotInTheIndex() {
         val sessions = listOf(
             single(bench, end - 40, 100.0), single(bench, end - 5, 110.0),

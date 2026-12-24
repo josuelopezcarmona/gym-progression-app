@@ -3,6 +3,7 @@ package com.gymprogression.recorder.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -187,6 +188,8 @@ fun ComparisonTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
     CompositionLocalProvider(
         LocalComparisonColors provides if (darkTheme) DarkComparison else LightComparison,
         LocalReducedMotion provides rememberReducedMotion(),
+        // Text outside a card would otherwise keep the content color of the app's own theme.
+        LocalContentColor provides if (darkTheme) DarkScheme.onBackground else LightScheme.onBackground,
     ) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkScheme else LightScheme,

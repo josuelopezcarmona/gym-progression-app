@@ -27,9 +27,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.gymprogression.recorder.data.model.LiftComparison
 import com.gymprogression.recorder.data.model.Period
 import com.gymprogression.recorder.data.model.PeriodComparison
@@ -360,11 +365,21 @@ private fun CountingText(value: Double, style: TextStyle, color: Color, format: 
     val shown = countingValue(value)
     val final = format(value)
     Text(
-        format(shown),
+        withSmallArrow(format(shown)),
         style = style,
         color = color,
         modifier = Modifier.clearAndSetSemantics { contentDescription = final.trimStart('▲', '▼', ' ') },
     )
+}
+
+/** At full size the arrow would outweigh the number next to it. */
+private fun withSmallArrow(text: String): AnnotatedString = buildAnnotatedString {
+    if (text.startsWith('▲') || text.startsWith('▼')) {
+        withStyle(SpanStyle(fontSize = 0.6.em)) { append(text.take(1)) }
+        append(text.drop(1))
+    } else {
+        append(text)
+    }
 }
 
 /** "▲ +4.2%". The arrow and the sign carry the direction without colour. */
@@ -408,7 +423,7 @@ private fun StrengthChangeCard(
             modifier = Modifier.padding(top = 8.dp),
         )
         PeriodLegend(lines)
-        CardNote("Your best so far on each training day, where 100% is the best of the previous period.")
+        CardNote("Your best so far, from the day every lift has been trained. 100% is the best of the previous period.")
     }
 }
 
@@ -620,7 +635,7 @@ fun DifferenceCard(metrics: List<Metric>, names: PeriodNames) {
         }
         CardNote("Bar lengths compare percent changes.")
         if (metrics.any { !it.moreIsBetter }) {
-            CardNote("Body weight is shown without a good or bad colour, because the app doesn't know your goal.")
+            CardNote("Body weight is shown without a good or bad color, because the app doesn't know your goal.")
         }
     }
 }

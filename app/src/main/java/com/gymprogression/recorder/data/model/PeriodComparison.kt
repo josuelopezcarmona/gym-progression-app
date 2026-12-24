@@ -32,7 +32,7 @@ data class LiftComparison(val exerciseId: Long, val previousKg: Double?, val cur
 /**
  * The average change in best estimated max, across the lifts trained in both periods.
  * The lines show the best max so far on each training day, where 100 is the previous period's
- * best, so the current line ends at 100 + [percent].
+ * best, so the current line ends at 100 + [percent]. They start once every lift has been trained.
  */
 data class StrengthChange(
     val percent: Double,
@@ -155,9 +155,10 @@ object PeriodMath {
                 }
                 .groupBy { it.first }
             val bestSoFar = mutableMapOf<Long, Double>()
-            return byDay.keys.sorted().map { day ->
+            return byDay.keys.sorted().mapNotNull { day ->
                 byDay.getValue(day).forEach { (_, id, ratio) -> bestSoFar[id] = maxOf(bestSoFar[id] ?: 0.0, ratio) }
-                ChartPoint(day, bestSoFar.values.average() * 100.0)
+                // Averaging fewer lifts would make the line jump when the next one joins in.
+                if (bestSoFar.size < shared.size) null else ChartPoint(day, bestSoFar.values.average() * 100.0)
             }
         }
         return StrengthChange(
